@@ -1,3 +1,9 @@
+# DB File
+*.db
+
+#Python
+__pycache__/
+
 # Logs
 logs
 *.log
