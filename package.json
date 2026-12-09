@@ -1,0 +1,26 @@
+{
+  "name": "todolist",
+  "version": "1.0.0",
+  "description": "ToDoList program refactored using Electron",
+  "keywords": [
+    "todolist"
+  ],
+  "homepage": "https://github.com/jpbrandes/todo-electron#readme",
+  "bugs": {
+    "url": "https://github.com/jpbrandes/todo-electron/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jpbrandes/todo-electron.git"
+  },
+  "license": "ISC",
+  "author": "jpbrandes",
+  "type": "commonjs",
+  "main": "main.js",
+  "scripts": {
+    "test": "todolist"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2"
+  }
+}
