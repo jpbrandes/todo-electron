@@ -17,19 +17,21 @@ My previous projects are in Portuguese because they were college projects; since
 
 ## Dependencies
 
-First, install NPM, which is the package manager for Node.js:
+Make sure you have **Node.js** (which includes `npm`) and **Python 3** installed.
+
+First, install the Node.js / Electron dependencies:
 
 ```bash
 npm install
 ```
 
-Next, you must install the dependencies so that the backend can function properly:
+Next, install the Python backend dependencies:
 
 ```bash
 pip install fastapi uvicorn
 ```
 
-Finally, start the project:
+Finally, start the application:
 
 ```bash
 npm start
