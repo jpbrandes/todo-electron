@@ -13,7 +13,7 @@
     "type": "git",
     "url": "git+https://github.com/jpbrandes/todo-electron.git"
   },
-  "license": "ISC",
+  "license": "GPL-2.0-only",
   "author": "jpbrandes",
   "type": "commonjs",
   "main": "main.js",
