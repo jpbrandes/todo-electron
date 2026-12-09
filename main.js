@@ -1,6 +1,6 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execSync } = require('child_process');
 
 let uvicornProcess = null;
 
@@ -11,9 +11,35 @@ function startBackend() {
     {
       cwd: __dirname,
       stdio: 'inherit',
-      shell: true,
+      // On Unix systems (Linux/macOS), `detached: true` creates a process group
+      // so we can lock up Uvicorn and his children together
+      detached: process.platform !== 'win32',
     }
   );
+
+  uvicornProcess.on('exit', () => {
+    uvicornProcess = null;
+  });
+}
+
+function stopBackend() {
+  if (!uvicornProcess || !uvicornProcess.pid) return;
+
+  const pid = uvicornProcess.pid;
+
+  try {
+    if (process.platform === 'win32') {
+      // On Windows, /T restarts the entire tree (parent process + children from --reload)
+      execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
+    } else {
+      // On Linux/macOS, a negative sign (-pid) kills the entire group of processes
+      process.kill(-pid, 'SIGTERM');
+    }
+  } catch (err) {
+    // If it has already been closed, ignore the error
+  } finally {
+    uvicornProcess = null;
+  }
 }
 
 const createWindow = () => {
@@ -30,9 +56,13 @@ app.whenReady().then(() => {
   createWindow();
 });
 
-app.on('will-quit', () => {
-  if (uvicornProcess) {
-    uvicornProcess.kill();
-    uvicornProcess = null;
+app.on('window-all-closed', () => {
+  stopBackend();
+  if (process.platform !== 'darwin') {
+    app.quit();
   }
+});
+
+app.on('will-quit', () => {
+  stopBackend();
 });

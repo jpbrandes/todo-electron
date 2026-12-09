@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import sqlite3
@@ -13,72 +13,86 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-def conectar_db():
-    conn = sqlite3.connect("banco.db")
+
+def connect_db():
+    conn = sqlite3.connect("database.db")
     conn.row_factory = sqlite3.Row
     return conn
 
-def inicializar_db():
-    conn = conectar_db()
+
+def init_db():
+    conn = connect_db()
     conn.execute("""
-        CREATE TABLE IF NOT EXISTS tarefas (
+        CREATE TABLE IF NOT EXISTS tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            titulo TEXT NOT NULL,
-            concluida BOOLEAN NOT NULL DEFAULT 0
+            title TEXT NOT NULL,
+            completed BOOLEAN NOT NULL DEFAULT 0
         )
     """)
     conn.commit()
     conn.close()
 
-inicializar_db()
 
-class Tarefa(BaseModel):
-    titulo: str
-    concluida: bool = False
+init_db()
 
-@app.post("/tarefas")
-def criar_tarefa(tarefa: Tarefa):
-    conn = conectar_db()
+
+class Task(BaseModel):
+    title: str
+    completed: bool = False
+
+
+@app.post("/tasks")
+def create_task(task: Task):
+    conn = connect_db()
     cursor = conn.cursor()
-    cursor.execute("INSERT INTO tarefas (titulo, concluida) VALUES (?, ?)", (tarefa.titulo, tarefa.concluida))
+    cursor.execute(
+        "INSERT INTO tasks (title, completed) VALUES (?, ?)",
+        (task.title, task.completed),
+    )
     conn.commit()
-    novo_id = cursor.lastrowid
+    new_id = cursor.lastrowid
     conn.close()
-    return {"id": novo_id, "titulo": tarefa.titulo, "concluida": tarefa.concluida}
+    return {"id": new_id, "title": task.title, "completed": task.completed}
 
-@app.get("/tarefas")
-def listar_tarefas():
-    conn = conectar_db()
+
+@app.get("/tasks")
+def list_tasks():
+    conn = connect_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM tarefas")
-    tarefas = [dict(row) for row in cursor.fetchall()]
+    cursor.execute("SELECT * FROM tasks")
+    tasks = [dict(row) for row in cursor.fetchall()]
     conn.close()
-    return tarefas
+    return tasks
 
-@app.put("/tarefas/{tarefa_id}")
-def atualizar_tarefa(tarefa_id: int, tarefa: Tarefa):
-    conn = conectar_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE tarefas SET titulo = ?, concluida = ? WHERE id = ?", (tarefa.titulo, tarefa.concluida, tarefa_id))
-    conn.commit()
-    conn.close()
-    return {"mensagem": "Tarefa atualizada com sucesso!"}
 
-@app.delete("/tarefas/{tarefa_id}")
-def deletar_tarefa(tarefa_id: int):
-    conn = conectar_db()
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, task: Task):
+    conn = connect_db()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM tarefas WHERE id = ?", (tarefa_id,))
-    conn.commit()
-    conn.close()
-    return {"mensagem": "Tarefa deletada com sucesso!"}
-
-# 5. DELETE ALL (Apagar todas as Tarefas)
-@app.delete("/tarefas")
-def deletar_todas_tarefas():
-    conn = conectar_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM tarefas")
+    cursor.execute(
+        "UPDATE tasks SET title = ?, completed = ? WHERE id = ?",
+        (task.title, task.completed, task_id),
+    )
     conn.commit()
     conn.close()
-    return {"mensagem": "Todas as tarefas foram deletadas com sucesso!"}
+    return {"message": "Task updated successfully!"}
+
+
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: int):
+    conn = connect_db()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+    return {"message": "Task deleted successfully!"}
+
+
+@app.delete("/tasks")
+def delete_all_tasks():
+    conn = connect_db()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM tasks")
+    conn.commit()
+    conn.close()
+    return {"message": "All tasks deleted successfully!"}

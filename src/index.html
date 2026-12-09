@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -90,11 +90,11 @@
             transition: background-color 0.2s;
         }
 
-        .btn-adicionar {
+        .btn-add {
             background-color: var(--primary-color);
             color: white;
         }
-        .btn-adicionar:hover {
+        .btn-add:hover {
             background-color: var(--primary-hover);
         }
 
@@ -115,43 +115,43 @@
             margin-bottom: 10px;
         }
 
-        .acoes {
+        .actions {
             display: flex;
             gap: 8px;
         }
 
-        .btn-concluir {
+        .btn-complete {
             background-color: var(--success-color);
             color: white;
             padding: 6px 10px;
             font-size: 14px;
         }
-        .btn-concluir:hover {
+        .btn-complete:hover {
             background-color: var(--success-hover);
         }
 
-        .btn-editar {
+        .btn-edit {
             background-color: var(--edit-color);
             color: white;
             padding: 6px 10px;
             font-size: 14px;
         }
-        .btn-editar:hover {
+        .btn-edit:hover {
             background-color: var(--edit-hover);
         }
 
-        .btn-excluir {
+        .btn-delete {
             background-color: var(--danger-color);
             color: white;
             padding: 6px 10px;
             font-size: 14px;
         }
-        .btn-excluir:hover {
+        .btn-delete:hover {
             background-color: var(--danger-hover);
         }
 
-        /* Botão do Modo Escuro (Canto Superior Direito) */
-        #botao-tema {
+        /* Dark Mode Button (Top Right) */
+        #theme-toggle-btn {
             position: fixed;
             top: 20px;
             right: 20px;
@@ -165,8 +165,8 @@
             z-index: 1000;
         }
 
-        /* Botão de Limpar Tudo (Canto Superior Esquerdo) */
-        #botao-limpar-tudo {
+        /* Clear All Button (Top Left) */
+        #clear-all-btn {
             position: fixed;
             top: 20px;
             left: 20px;
@@ -180,120 +180,165 @@
             z-index: 1000;
             transition: background-color 0.2s;
         }
-        #botao-limpar-tudo:hover {
+        #clear-all-btn:hover {
             background-color: var(--danger-hover);
         }
     </style>
 </head>
 <body>
 
-    <!-- Botões Flutuantes -->
-    <button id="botao-limpar-tudo" onclick="deletarTodasTarefas()">Limpar Tudo</button>
-    <button id="botao-tema" onclick="alternarTema()">Modo Escuro</button>
+    <!-- Floating Buttons -->
+    <button id="clear-all-btn" onclick="deleteAllTasks()">Clear All</button>
+    <button id="theme-toggle-btn" onclick="toggleTheme()">Dark Mode</button>
 
     <div class="container">
         <h1>ToDoList</h1>
 
         <div class="input-group">
-            <input type="text" id="novaTarefa" placeholder="O que você precisa fazer?">
-            <button class="btn-adicionar" onclick="adicionarTarefa()">Adicionar</button>
+            <input type="text" id="newTask" placeholder="What do you need to do?">
+            <button class="btn-add" onclick="addTask()">Add</button>
         </div>
 
-        <ul id="listaTarefas"></ul>
+        <ul id="taskList"></ul>
     </div>
 
     <script>
-        async function carregarTarefas() {
-            const resposta = await fetch('http://127.0.0.1:8000/tarefas');
-            const tarefas = await resposta.json();
-            
-            const lista = document.getElementById('listaTarefas');
-            lista.innerHTML = '';
-            
-            if (tarefas.length === 0) {
-                lista.innerHTML = '<p style="text-align: center; color: var(--border-color);">Nenhuma tarefa cadastrada ainda.</p>';
+        async function loadTasks() {
+            const response = await fetch('http://127.0.0.1:8000/tasks');
+            const tasks = await response.json();
+
+            const list = document.getElementById('taskList');
+            list.innerHTML = '';
+
+            if (tasks.length === 0) {
+                list.innerHTML = '<p style="text-align: center; color: var(--border-color);">No tasks added yet.</p>';
                 return;
             }
 
-            tarefas.forEach(t => {
-                lista.innerHTML += `
-                    <li>
-                        <span>${t.titulo}</span>
-                        <div class="acoes">
-                            <button class="btn-concluir" onclick="deletarTarefa(${t.id})">Concluir</button>
-                            <button class="btn-editar" onclick="editarTarefa(${t.id}, '${t.titulo}', ${t.concluida})">Editar</button>
-                            <button class="btn-excluir" onclick="deletarTarefa(${t.id})">Excluir</button>
-                        </div>
-                    </li>
-                `;
+            tasks.forEach(task => {
+                const li = document.createElement('li');
+
+                const span = document.createElement('span');
+                span.textContent = task.title;
+
+                const actions = document.createElement('div');
+                actions.className = 'actions';
+
+                const btnComplete = document.createElement('button');
+                btnComplete.className = 'btn-complete';
+                btnComplete.textContent = 'Complete';
+                btnComplete.onclick = () => deleteTask(task.id);
+
+                const btnEdit = document.createElement('button');
+                btnEdit.className = 'btn-edit';
+                btnEdit.textContent = 'Edit';
+                btnEdit.onclick = () => startEditing(span, btnEdit, task);
+
+                const btnDelete = document.createElement('button');
+                btnDelete.className = 'btn-delete';
+                btnDelete.textContent = 'Delete';
+                btnDelete.onclick = () => deleteTask(task.id);
+
+                actions.appendChild(btnComplete);
+                actions.appendChild(btnEdit);
+                actions.appendChild(btnDelete);
+
+                li.appendChild(span);
+                li.appendChild(actions);
+                list.appendChild(li);
             });
         }
 
-        async function adicionarTarefa() {
-            const input = document.getElementById('novaTarefa');
+        function startEditing(span, btnEdit, task) {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = task.title;
+            input.style.flex = '1';
+            input.style.marginRight = '10px';
+
+            const btnSave = document.createElement('button');
+            btnSave.className = 'btn-complete';
+            btnSave.textContent = 'Save';
+
+            const saveChanges = async () => {
+                const newTitle = input.value.trim();
+                if (!newTitle) return;
+
+                await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title: newTitle,
+                        completed: Boolean(task.completed)
+                    })
+                });
+
+                loadTasks();
+            };
+
+            btnSave.onclick = saveChanges;
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter') saveChanges();
+                if (e.key === 'Escape') loadTasks();
+            };
+
+            span.replaceWith(input);
+            btnEdit.replaceWith(btnSave);
+            input.focus();
+        }
+
+        async function addTask() {
+            const input = document.getElementById('newTask');
             if (!input.value.trim()) return;
 
-            await fetch('http://127.0.0.1:8000/tarefas', {
+            await fetch('http://127.0.0.1:8000/tasks', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ titulo: input.value, concluida: false })
+                body: JSON.stringify({ title: input.value, completed: false })
             });
 
             input.value = '';
-            carregarTarefas();
+            loadTasks();
         }
 
-        async function editarTarefa(id, tituloAntigo, statusAtual) {
-            const novoTitulo = prompt("Edite o nome da tarefa:", tituloAntigo);
-            if (novoTitulo === null || !novoTitulo.trim()) return;
-
-            await fetch(`http://127.0.0.1:8000/tarefas/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ titulo: novoTitulo, concluida: statusAtual })
-            });
-
-            carregarTarefas();
-        }
-
-        async function deletarTarefa(id) {
-            await fetch(`http://127.0.0.1:8000/tarefas/${id}`, {
+        async function deleteTask(id) {
+            await fetch(`http://127.0.0.1:8000/tasks/${id}`, {
                 method: 'DELETE'
             });
-            carregarTarefas();
+            loadTasks();
         }
 
-        async function deletarTodasTarefas() {
-            if (confirm("Tem certeza absoluta que deseja apagar TODAS as tarefas?")) {
-                await fetch('http://127.0.0.1:8000/tarefas', {
+        async function deleteAllTasks() {
+            if (confirm("Are you sure you want to delete ALL tasks?")) {
+                await fetch('http://127.0.0.1:8000/tasks', {
                     method: 'DELETE'
                 });
-                carregarTarefas();
+                loadTasks();
             }
         }
 
-        function alternarTema() {
+        function toggleTheme() {
             document.body.classList.toggle('dark-mode');
-            const botao = document.getElementById('botao-tema');
-            
+            const button = document.getElementById('theme-toggle-btn');
+
             if (document.body.classList.contains('dark-mode')) {
-                localStorage.setItem('tema', 'escuro');
-                botao.innerHTML = 'Modo Claro';
+                localStorage.setItem('theme', 'dark');
+                button.innerHTML = 'Light Mode';
             } else {
-                localStorage.setItem('tema', 'claro');
-                botao.innerHTML = 'Modo Escuro';
+                localStorage.setItem('theme', 'light');
+                button.innerHTML = 'Dark Mode';
             }
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const temaSalvo = localStorage.getItem('tema');
-            const botao = document.getElementById('botao-tema');
-            
-            if (temaSalvo === 'escuro') {
+            const savedTheme = localStorage.getItem('theme');
+            const button = document.getElementById('theme-toggle-btn');
+
+            if (savedTheme === 'dark') {
                 document.body.classList.add('dark-mode');
-                if (botao) botao.innerHTML = 'Modo Claro';
+                if (button) button.innerHTML = 'Light Mode';
             }
-            carregarTarefas();
+            loadTasks();
         });
     </script>
 
