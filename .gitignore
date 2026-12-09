@@ -1,3 +1,5 @@
+# This gitignore is a generic template for node projects.
+
 # DB File
 *.db
 
