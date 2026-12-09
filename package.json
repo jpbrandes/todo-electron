@@ -18,7 +18,8 @@
   "type": "commonjs",
   "main": "main.js",
   "scripts": {
-    "test": "todolist"
+    "test": "todolist",
+    "start": "electron ."
   },
   "devDependencies": {
     "electron": "^45.6.2"
