@@ -203,6 +203,7 @@
     </div>
 
     <script>
+        // Routine to request tasks from the backend and render them in the UI (with startup retries). 
         async function loadTasks(retries = 10) {
             const list = document.getElementById('taskList');
 
