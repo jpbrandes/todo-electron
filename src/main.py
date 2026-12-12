@@ -1,7 +1,12 @@
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import sqlite3
+
+# Essas duas linhas vão criar um diretório raiz, e o arquivo database.db será criado nesse diretório raiz para ficar junto com o backend
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "database.db" # 
 
 app = FastAPI()
 
@@ -15,7 +20,7 @@ app.add_middleware(
 
 
 def connect_db():
-    conn = sqlite3.connect("database.db")
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 

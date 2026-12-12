@@ -203,50 +203,62 @@
     </div>
 
     <script>
-        async function loadTasks() {
-            const response = await fetch('http://127.0.0.1:8000/tasks');
-            const tasks = await response.json();
-
+        async function loadTasks(retries = 10) {
             const list = document.getElementById('taskList');
-            list.innerHTML = '';
 
-            if (tasks.length === 0) {
-                list.innerHTML = '<p style="text-align: center; color: var(--border-color);">No tasks added yet.</p>';
-                return;
+            try {
+                const response = await fetch('http://127.0.0.1:8000/tasks');
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const tasks = await response.json();
+
+                list.innerHTML = '';
+
+                if (tasks.length === 0) {
+                    list.innerHTML = '<p style="text-align: center; color: var(--border-color);">No tasks added yet.</p>';
+                    return;
+                }
+
+                tasks.forEach(task => {
+                    const li = document.createElement('li');
+
+                    const span = document.createElement('span');
+                    span.textContent = task.title;
+
+                    const actions = document.createElement('div');
+                    actions.className = 'actions';
+
+                    const btnComplete = document.createElement('button');
+                    btnComplete.className = 'btn-complete';
+                    btnComplete.textContent = 'Complete';
+                    btnComplete.onclick = () => deleteTask(task.id);
+
+                    const btnEdit = document.createElement('button');
+                    btnEdit.className = 'btn-edit';
+                    btnEdit.textContent = 'Edit';
+                    btnEdit.onclick = () => startEditing(span, btnEdit, task);
+
+                    const btnDelete = document.createElement('button');
+                    btnDelete.className = 'btn-delete';
+                    btnDelete.textContent = 'Delete';
+                    btnDelete.onclick = () => deleteTask(task.id);
+
+                    actions.appendChild(btnComplete);
+                    actions.appendChild(btnEdit);
+                    actions.appendChild(btnDelete);
+
+                    li.appendChild(span);
+                    li.appendChild(actions);
+                    list.appendChild(li);
+                });
+            } catch (error) {
+                if (retries > 0) {
+                    setTimeout(() => loadTasks(retries - 1), 300);
+                } else {
+                    list.innerHTML = '<p style="text-align: center; color: var(--danger-color);">Could not connect to backend.</p>';
+                }
             }
-
-            tasks.forEach(task => {
-                const li = document.createElement('li');
-
-                const span = document.createElement('span');
-                span.textContent = task.title;
-
-                const actions = document.createElement('div');
-                actions.className = 'actions';
-
-                const btnComplete = document.createElement('button');
-                btnComplete.className = 'btn-complete';
-                btnComplete.textContent = 'Complete';
-                btnComplete.onclick = () => deleteTask(task.id);
-
-                const btnEdit = document.createElement('button');
-                btnEdit.className = 'btn-edit';
-                btnEdit.textContent = 'Edit';
-                btnEdit.onclick = () => startEditing(span, btnEdit, task);
-
-                const btnDelete = document.createElement('button');
-                btnDelete.className = 'btn-delete';
-                btnDelete.textContent = 'Delete';
-                btnDelete.onclick = () => deleteTask(task.id);
-
-                actions.appendChild(btnComplete);
-                actions.appendChild(btnEdit);
-                actions.appendChild(btnDelete);
-
-                li.appendChild(span);
-                li.appendChild(actions);
-                list.appendChild(li);
-            });
         }
 
         function startEditing(span, btnEdit, task) {
