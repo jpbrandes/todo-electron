@@ -10,11 +10,6 @@ The goal of this current repository is to refactor the ToDoList again, but this 
 
 My previous projects are in Portuguese because they were college projects; since this is a personal project of mine, it's in English.
 
-## Project Structure
-
-- `src/`: Contains the application source code (`index.html` for the frontend and `main.py` for the FastAPI + SQLite backend).
-- `main.js`: Electron main process that manages the desktop window and starts/stops the backend server.
-
 ## Dependencies
 
 Make sure you have **Node.js** (which includes `npm`) and **Python 3** installed.
@@ -36,3 +31,9 @@ Finally, start the application:
 ```bash
 npm start
 ```
+
+## Project Structure
+
+- `src`: Contains the application source code (`index.html` for the frontend and `main.py` for the FastAPI + SQLite backend).
+- `main.js`: Electron main process that manages the desktop window and starts/stops the backend server.
+- `package-lock.json` and `package.json` describes de application.
