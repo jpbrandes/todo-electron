@@ -183,6 +183,12 @@
         #clear-all-btn:hover {
             background-color: var(--danger-hover);
         }
+
+        li.completed span{
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+
     </style>
 </head>
 <body>
@@ -227,13 +233,16 @@
                     const span = document.createElement('span');
                     span.textContent = task.title;
 
+                    const isCompleted = Boolean(task.completed);
+                    li.classList.toggle('completed', isCompleted);
+
                     const actions = document.createElement('div');
                     actions.className = 'actions';
 
                     const btnComplete = document.createElement('button');
                     btnComplete.className = 'btn-complete';
-                    btnComplete.textContent = 'Complete';
-                    btnComplete.onclick = () => deleteTask(task.id);
+                    btnComplete.textContent = isCompleted ? 'Reopen' : 'Complete';
+                    btnComplete.onclick = () => toggleTask(task);
 
                     const btnEdit = document.createElement('button');
                     btnEdit.className = 'btn-edit';
@@ -311,6 +320,28 @@
             });
 
             input.value = '';
+            loadTasks();
+        }
+
+        async function toggleTask(task){
+            try {
+                const response = await fetch(`http://127.0.0.1:8000/tasks/${task.id}`,{
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        title: task.title,
+                        completed: !task.completed
+                    })
+                });
+
+                if(!response.ok){
+                    throw new Error(`HTTP ${responde.status}`);
+                }
+            } catch(error){
+                console.error('Failed to update task:', error);
+                alert("Could not update the task.");
+            }
+
             loadTasks();
         }
 
