@@ -374,6 +374,20 @@
             }
         }
 
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey) return;
+
+            // Let "/" be typed normally
+            if (e.target.matches('input, textarea')) return;
+
+            e.preventDefault();
+            document.getElementById('newTask').focus();
+        });
+
+        document.getElementById('newTask').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.repeat) addTask();
+        });
+
         window.addEventListener('DOMContentLoaded', () => {
             const savedTheme = localStorage.getItem('theme');
             const button = document.getElementById('theme-toggle-btn');
