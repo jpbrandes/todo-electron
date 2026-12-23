@@ -6,9 +6,11 @@ import sqlite3
 
 # These two lines will create a root directory, and the database.db file will be created in that root directory so it's located alongside the backend.
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "database.db" # 
+DB_PATH = BASE_DIR / "database.db" 
+
 
 app = FastAPI()
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,6 +19,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 def connect_db(): # Creates the file if it is missing
     conn = sqlite3.connect(DB_PATH)
@@ -31,10 +34,13 @@ def connect_db(): # Creates the file if it is missing
     conn.commit()
     return conn
 
+
 def init_db():
     connect_db().close()
 
+
 init_db()
+
 class Task(BaseModel):
     title: str
     completed: bool = False
@@ -95,4 +101,3 @@ def delete_all_tasks():
     conn.commit()
     conn.close()
     return {"message": "All tasks deleted successfully!"}
-
