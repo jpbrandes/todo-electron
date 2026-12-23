@@ -184,7 +184,7 @@
             background-color: var(--danger-hover);
         }
 
-        li.completed span{
+        li.completed span {
             text-decoration: line-through;
             opacity: 0.6;
         }
@@ -214,7 +214,98 @@
     </div>
 
     <script>
-        // Routine to request tasks from the backend and render them in the UI (with startup retries). 
+        const MAX_HISTORY = 50;
+        const undoStack = [];
+        const redoStack = [];
+        let isApplyingHistory = false;
+        let latestTasks = [];
+
+        function recordAction(action) {
+            if (isApplyingHistory) return;
+            undoStack.push(action);
+            if (undoStack.length > MAX_HISTORY) undoStack.shift();
+            redoStack.length = 0; // Nova ação invalida o histórico de refazer
+        }
+
+        async function restoreTaskOnBackend(task) {
+            const response = await fetch('http://127.0.0.1:8000/tasks/restore', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: task.id,
+                    title: task.title,
+                    completed: Boolean(task.completed)
+                })
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        }
+
+        async function restoreTasksBulkOnBackend(tasks) {
+            if (!tasks.length) return;
+            const response = await fetch('http://127.0.0.1:8000/tasks/restore-bulk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(
+                    tasks.map(task => ({
+                        id: task.id,
+                        title: task.title,
+                        completed: Boolean(task.completed)
+                    }))
+                )
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        }
+
+        async function applyHistoryAction(action, direction) {
+            isApplyingHistory = true;
+            try {
+                if (action.type === 'create') {
+                    if (direction === 'undo') {
+                        await fetch(`http://127.0.0.1:8000/tasks/${action.task.id}`, { method: 'DELETE' });
+                    } else {
+                        await restoreTaskOnBackend(action.task);
+                    }
+                } else if (action.type === 'delete') {
+                    if (direction === 'undo') {
+                        await restoreTaskOnBackend(action.task);
+                    } else {
+                        await fetch(`http://127.0.0.1:8000/tasks/${action.task.id}`, { method: 'DELETE' });
+                    }
+                } else if (action.type === 'update') {
+                    const state = direction === 'undo' ? action.before : action.after;
+                    await fetch(`http://127.0.0.1:8000/tasks/${state.id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ title: state.title, completed: state.completed })
+                    });
+                } else if (action.type === 'clear') {
+                    if (direction === 'undo') {
+                        await restoreTasksBulkOnBackend(action.tasks);
+                    } else {
+                        await fetch('http://127.0.0.1:8000/tasks', { method: 'DELETE' });
+                    }
+                }
+                await loadTasks();
+            } finally {
+                isApplyingHistory = false;
+            }
+        }
+
+        async function undo() {
+            const action = undoStack.pop();
+            if (!action) return;
+            await applyHistoryAction(action, 'undo');
+            redoStack.push(action);
+        }
+
+        async function redo() {
+            const action = redoStack.pop();
+            if (!action) return;
+            await applyHistoryAction(action, 'redo');
+            undoStack.push(action);
+        }
+
+        // Routine to request tasks from the backend and render them in the UI (with startup retries).
         async function loadTasks(retries = 10) {
             const list = document.getElementById('taskList');
 
@@ -224,6 +315,7 @@
                     throw new Error(`HTTP ${response.status}`);
                 }
                 const tasks = await response.json();
+                latestTasks = tasks;
 
                 list.innerHTML = '';
 
@@ -291,15 +383,19 @@
                 const newTitle = input.value.trim();
                 if (!newTitle) return;
 
+                const before = { id: task.id, title: task.title, completed: Boolean(task.completed) };
+                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed) };
+
                 await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        title: newTitle,
-                        completed: Boolean(task.completed)
+                        title: after.title,
+                        completed: after.completed
                     })
                 });
 
+                recordAction({ type: 'update', before, after });
                 loadTasks();
             };
 
@@ -316,33 +412,48 @@
 
         async function addTask() {
             const input = document.getElementById('newTask');
-            if (!input.value.trim()) return;
+            const title = input.value.trim();
+            if (!title) return;
 
-            await fetch('http://127.0.0.1:8000/tasks', {
+            const response = await fetch('http://127.0.0.1:8000/tasks', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title: input.value, completed: false })
+                body: JSON.stringify({ title, completed: false })
+            });
+
+            if (!response.ok) return;
+            const created = await response.json();
+
+            recordAction({
+                type: 'create',
+                task: { id: created.id, title: created.title, completed: Boolean(created.completed) }
             });
 
             input.value = '';
-            loadTasks();
+            input.blur();
+            await loadTasks();
         }
 
-        async function toggleTask(task){
+        async function toggleTask(task) {
+            const before = { id: task.id, title: task.title, completed: Boolean(task.completed) };
+            const after = { id: task.id, title: task.title, completed: !task.completed };
+
             try {
-                const response = await fetch(`http://127.0.0.1:8000/tasks/${task.id}`,{
+                const response = await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
                     method: 'PUT',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        title: task.title,
-                        completed: !task.completed
+                        title: after.title,
+                        completed: after.completed
                     })
                 });
 
-                if(!response.ok){
+                if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
-            } catch(error){
+
+                recordAction({ type: 'update', before, after });
+            } catch (error) {
                 console.error('Failed to update task:', error);
                 alert("Could not update the task.");
             }
@@ -351,17 +462,40 @@
         }
 
         async function deleteTask(id) {
-            await fetch(`http://127.0.0.1:8000/tasks/${id}`, {
+            const existing = latestTasks.find(t => t.id === id);
+
+            const response = await fetch(`http://127.0.0.1:8000/tasks/${id}`, {
                 method: 'DELETE'
             });
+
+            if (response.ok && existing) {
+                recordAction({
+                    type: 'delete',
+                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed) }
+                });
+            }
+
             loadTasks();
         }
 
         async function deleteAllTasks() {
+            if (latestTasks.length === 0) return;
+
             if (confirm("Are you sure you want to delete ALL tasks?")) {
-                await fetch('http://127.0.0.1:8000/tasks', {
+                const snapshot = latestTasks.map(t => ({
+                    id: t.id,
+                    title: t.title,
+                    completed: Boolean(t.completed)
+                }));
+
+                const response = await fetch('http://127.0.0.1:8000/tasks', {
                     method: 'DELETE'
                 });
+
+                if (response.ok && snapshot.length > 0) {
+                    recordAction({ type: 'clear', tasks: snapshot });
+                }
+
                 loadTasks();
             }
         }
@@ -378,6 +512,26 @@
                 button.innerHTML = 'Dark Mode';
             }
         }
+
+        // Undo / Redo shortcuts (Ctrl+Z / Ctrl+Shift+Z)
+        document.addEventListener('keydown', (e) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
+
+            const isTaskEditorInput = e.target.matches('#taskList li input, textarea');
+            const isEmptyNewTaskInput = e.target.id === 'newTask' && e.target.value.trim() === '';
+            const isTypingInInput = e.target.matches('input, textarea') && !isEmptyNewTaskInput;
+
+            if (isTaskEditorInput || isTypingInInput) return;
+
+            const key = e.key.toLowerCase();
+            if (key === 'z' && e.shiftKey) {
+                e.preventDefault();
+                redo();
+            } else if (key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                undo();
+            }
+        });
 
         document.addEventListener('keydown', (e) => {
             if (e.key !== '/' || e.ctrlKey || e.metaKey) return;
@@ -401,11 +555,11 @@
             deleteAllTasks();
         });
 
-        // Delete the focused task 
-        document.addEventListener('keydown', (e) =>{
-            const isShortcut = (e.ctrlKey|| e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd';
+        // Delete the focused task
+        document.addEventListener('keydown', (e) => {
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd';
             if (!isShortcut || e.repeat) return;
-            
+
             e.preventDefault();
 
             // Ignore while typing, to avoid deleting a task during editing
@@ -428,7 +582,7 @@
         document.addEventListener('keydown', (e) => {
             const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k';
             if (!isShortcut || e.repeat) return;
-            
+
             e.preventDefault();
 
             const li = document.activeElement.closest('#taskList li');
@@ -436,7 +590,7 @@
             if (!li || li.querySelector('input')) return;
 
             li.querySelector('.btn-complete').click();
-        })
+        });
 
         // Rows of focusable elements, ordered from top to bottom
         function getNavigationRows() {
@@ -445,7 +599,7 @@
                 [...document.querySelectorAll('.input-group input, .input-group button')]
             ];
 
-            document.querySelectorAll('#taskList li').forEach(li =>{
+            document.querySelectorAll('#taskList li').forEach(li => {
                 rows.push([...li.querySelectorAll('input, button')]);
             });
 
@@ -453,7 +607,7 @@
         }
 
         // Remember the focused position, since re-rendering the list drops focus
-        let lastPosition = {row: 1, col: 0};
+        let lastPosition = { row: 1, col: 0 };
 
         document.addEventListener('focusin', (e) => {
             const rows = getNavigationRows();
@@ -475,10 +629,10 @@
             const [rowStep, colStep] = moves[e.key];
             const current = document.activeElement;
 
-            //Inside text fields, only leave when the cursor is already at the edge
-            if(current.matches('input[type="text"]') && colStep !== 0){
+            // Inside text fields, only leave when the cursor is already at the edge
+            if (current.matches('input[type="text"]') && colStep !== 0) {
                 const edge = colStep < 0 ? 0 : current.value.length;
-                if(current.selectionStart != edge || current.selectionEnd !== edge) return;
+                if (current.selectionStart != edge || current.selectionEnd !== edge) return;
             }
 
             e.preventDefault();
@@ -488,8 +642,7 @@
             let row = rows.findIndex(items => items.includes(current));
             let col;
 
-            if(row === -1){
-                
+            if (row === -1) {
                 // Nothing focused: restore the last known position
                 row = clamp(lastPosition.row, rows.length - 1);
                 col = clamp(lastPosition.col, rows[row].length - 1);
@@ -500,8 +653,8 @@
             }
 
             rows[row][col].focus();
-
         });
+
         window.addEventListener('DOMContentLoaded', () => {
             const savedTheme = localStorage.getItem('theme');
             const button = document.getElementById('theme-toggle-btn');

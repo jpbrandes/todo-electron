@@ -6,7 +6,7 @@ import sqlite3
 
 # These two lines will create a root directory, and the database.db file will be created in that root directory so it's located alongside the backend.
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "database.db" 
+DB_PATH = BASE_DIR / "database.db"
 
 
 app = FastAPI()
@@ -21,7 +21,7 @@ app.add_middleware(
 )
 
 
-def connect_db(): # Creates the file if it is missing
+def connect_db():  # Creates the file if it is missing
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("""
@@ -41,7 +41,14 @@ def init_db():
 
 init_db()
 
+
 class Task(BaseModel):
+    title: str
+    completed: bool = False
+
+
+class TaskRestore(BaseModel):
+    id: int
     title: str
     completed: bool = False
 
@@ -58,6 +65,39 @@ def create_task(task: Task):
     new_id = cursor.lastrowid
     conn.close()
     return {"id": new_id, "title": task.title, "completed": task.completed}
+
+
+@app.post("/tasks/restore")
+def restore_task(task: TaskRestore):
+    conn = connect_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        INSERT OR REPLACE INTO tasks (id, title, completed)
+        VALUES (?, ?, ?)
+        """,
+        (task.id, task.title, task.completed),
+    )
+    conn.commit()
+    conn.close()
+    return {"id": task.id, "title": task.title, "completed": task.completed}
+
+
+@app.post("/tasks/restore-bulk")
+def restore_tasks_bulk(tasks: list[TaskRestore]):
+    conn = connect_db()
+    cursor = conn.cursor()
+    for task in tasks:
+        cursor.execute(
+            """
+            INSERT OR REPLACE INTO tasks (id, title, completed)
+            VALUES (?, ?, ?)
+            """,
+            (task.id, task.title, task.completed),
+        )
+    conn.commit()
+    conn.close()
+    return {"restored": len(tasks)}
 
 
 @app.get("/tasks")
