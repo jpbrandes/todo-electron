@@ -18,15 +18,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-def connect_db():
+def connect_db(): # Creates the file if it is missing
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    return conn
-
-
-def init_db():
-    conn = connect_db()
     conn.execute("""
         CREATE TABLE IF NOT EXISTS tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,12 +29,12 @@ def init_db():
         )
     """)
     conn.commit()
-    conn.close()
+    return conn
 
+def init_db():
+    connect_db().close()
 
 init_db()
-
-
 class Task(BaseModel):
     title: str
     completed: bool = False
@@ -101,3 +95,4 @@ def delete_all_tasks():
     conn.commit()
     conn.close()
     return {"message": "All tasks deleted successfully!"}
+
