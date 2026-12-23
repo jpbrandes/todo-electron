@@ -401,6 +401,43 @@
             deleteAllTasks();
         });
 
+        // Delete the focused task 
+        document.addEventListener('keydown', (e) =>{
+            const isShortcut = (e.ctrlKey|| e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd';
+            if (!isShortcut || e.repeat) return;
+            
+            e.preventDefault();
+
+            // Ignore while typing, to avoid deleting a task during editing
+            if (document.activeElement.matches('input, textarea')) return;
+
+            const li = document.activeElement.closest('#taskList li');
+            if (li) li.querySelector('.btn-delete').click();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'e';
+            if (!isShortcut || e.repeat) return;
+
+            e.preventDefault();
+
+            const li = document.activeElement.closest('#taskList li');
+            li?.querySelector('.btn-edit')?.click();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k';
+            if (!isShortcut || e.repeat) return;
+            
+            e.preventDefault();
+
+            const li = document.activeElement.closest('#taskList li');
+
+            if (!li || li.querySelector('input')) return;
+
+            li.querySelector('.btn-complete').click();
+        })
+
         // Rows of focusable elements, ordered from top to bottom
         function getNavigationRows() {
             const rows = [
