@@ -189,6 +189,11 @@
             opacity: 0.6;
         }
 
+        button:focus-visible {
+            outline: 2px solid var(--text-color);
+            outline-offset: 2px;
+        }
+
     </style>
 </head>
 <body>
@@ -335,7 +340,7 @@
                 });
 
                 if(!response.ok){
-                    throw new Error(`HTTP ${responde.status}`);
+                    throw new Error(`HTTP ${response.status}`);
                 }
             } catch(error){
                 console.error('Failed to update task:', error);
@@ -388,6 +393,78 @@
             if (e.key === 'Enter' && !e.repeat) addTask();
         });
 
+        document.addEventListener('keydown', (e) => {
+            const isShortcut = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd';
+            if (!isShortcut || e.repeat) return;
+
+            e.preventDefault();
+            deleteAllTasks();
+        });
+
+        // Rows of focusable elements, ordered from top to bottom
+        function getNavigationRows() {
+            const rows = [
+                [...document.querySelectorAll('#clear-all-btn, #theme-toggle-btn')],
+                [...document.querySelectorAll('.input-group input, .input-group button')]
+            ];
+
+            document.querySelectorAll('#taskList li').forEach(li =>{
+                rows.push([...li.querySelectorAll('input, button')]);
+            });
+
+            return rows;
+        }
+
+        // Remember the focused position, since re-rendering the list drops focus
+        let lastPosition = {row: 1, col: 0};
+
+        document.addEventListener('focusin', (e) => {
+            const rows = getNavigationRows();
+            const row = rows.findIndex(items => items.includes(e.target));
+            if (row !== -1) lastPosition = { row, col: rows[row].indexOf(e.target) };
+        });
+
+        // Arrow key navigation
+        document.addEventListener('keydown', (e) => {
+            const moves = {
+                ArrowUp: [-1, 0],
+                ArrowDown: [1, 0],
+                ArrowLeft: [0, -1],
+                ArrowRight: [0, 1]
+            };
+
+            if (!moves[e.key] || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+
+            const [rowStep, colStep] = moves[e.key];
+            const current = document.activeElement;
+
+            //Inside text fields, only leave when the cursor is already at the edge
+            if(current.matches('input[type="text"]') && colStep !== 0){
+                const edge = colStep < 0 ? 0 : current.value.length;
+                if(current.selectionStart != edge || current.selectionEnd !== edge) return;
+            }
+
+            e.preventDefault();
+
+            const rows = getNavigationRows();
+            const clamp = (value, max) => Math.max(0, Math.min(value, max));
+            let row = rows.findIndex(items => items.includes(current));
+            let col;
+
+            if(row === -1){
+                
+                // Nothing focused: restore the last known position
+                row = clamp(lastPosition.row, rows.length - 1);
+                col = clamp(lastPosition.col, rows[row].length - 1);
+            } else {
+                col = rows[row].indexOf(current);
+                row = clamp(row + rowStep, rows.length - 1);
+                col = clamp(col + colStep, rows[row].length - 1);
+            }
+
+            rows[row][col].focus();
+
+        });
         window.addEventListener('DOMContentLoaded', () => {
             const savedTheme = localStorage.getItem('theme');
             const button = document.getElementById('theme-toggle-btn');
