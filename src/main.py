@@ -31,6 +31,11 @@ def connect_db():  # Creates the file if it is missing
             completed BOOLEAN NOT NULL DEFAULT 0
         )
     """)
+
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(tasks)")]
+    if "notes" not in columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+
     conn.commit()
     return conn
 
@@ -51,6 +56,11 @@ class TaskRestore(BaseModel):
     id: int
     title: str
     completed: bool = False
+    notes: str = ""
+
+
+class TaskNotes(BaseModel):
+    notes: str
 
 
 @app.post("/tasks")
@@ -73,10 +83,10 @@ def restore_task(task: TaskRestore):
     cursor = conn.cursor()
     cursor.execute(
         """
-        INSERT OR REPLACE INTO tasks (id, title, completed)
-        VALUES (?, ?, ?)
+        INSERT OR REPLACE INTO tasks (id, title, completed, notes)
+        VALUES (?, ?, ?, ?)
         """,
-        (task.id, task.title, task.completed),
+        (task.id, task.title, task.completed, task.notes),
     )
     conn.commit()
     conn.close()
@@ -90,10 +100,10 @@ def restore_tasks_bulk(tasks: list[TaskRestore]):
     for task in tasks:
         cursor.execute(
             """
-            INSERT OR REPLACE INTO tasks (id, title, completed)
-            VALUES (?, ?, ?)
+            INSERT OR REPLACE INTO tasks (id, title, completed, notes)
+            VALUES (?, ?, ?, ?)
             """,
-            (task.id, task.title, task.completed),
+            (task.id, task.title, task.completed, task.notes),
         )
     conn.commit()
     conn.close()
@@ -141,3 +151,12 @@ def delete_all_tasks():
     conn.commit()
     conn.close()
     return {"message": "All tasks deleted successfully!"}
+
+
+@app.put("/tasks/{task_id}/notes")
+def update_notes(task_id: int, payload: TaskNotes):
+    conn = connect_db()
+    conn.execute("UPDATE tasks SET notes = ? WHERE id = ?", (payload.notes, task_id))
+    conn.commit()
+    conn.close()
+    return {"message": "Notes updated successfully!"}

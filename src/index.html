@@ -194,6 +194,50 @@
             outline-offset: 2px;
         }
 
+        .btn-notes {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 6px 10px;
+            font-size: 14px;
+        }
+
+        .btn-notes:hover {
+            background-color: var(--primary-hover);
+        }
+
+        #notes-dialog {
+            width: min(90vw, 500px);
+            padding: 20px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background-color: var(--card-bg);
+            color: var(--text-color);
+        }
+
+        #notes-dialog::backdrop {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+
+        #notes-text {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 180px;
+            padding: 10px;
+            font: inherit;
+            resize: vertical;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--card-bg);
+            color: var(--text-color);
+        }
+
+        .dialog-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
     </style>
 </head>
 <body>
@@ -212,6 +256,15 @@
 
         <ul id="taskList"></ul>
     </div>
+
+    <dialog id="notes-dialog">
+        <h2 id="notes-title"></h2>
+        <textarea id="notes-text" placeholder="Write your notes..."></textarea>
+        <div class="dialog-actions">
+            <button class="btn-edit" onclick="notesDialog.close()">Cancel</button>
+            <button class="btn-add" onclick="saveNotes()">Save</button>
+        </div>
+    </dialog>
 
     <script>
         const MAX_HISTORY = 50;
@@ -234,7 +287,8 @@
                 body: JSON.stringify({
                     id: task.id,
                     title: task.title,
-                    completed: Boolean(task.completed)
+                    completed: Boolean(task.completed),
+                    notes: task.notes
                 })
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -249,7 +303,8 @@
                     tasks.map(task => ({
                         id: task.id,
                         title: task.title,
-                        completed: Boolean(task.completed)
+                        completed: Boolean(task.completed),
+                        notes: task.notes
                     }))
                 )
             });
@@ -284,7 +339,11 @@
                     } else {
                         await fetch('http://127.0.0.1:8000/tasks', { method: 'DELETE' });
                     }
-                }
+                } else if (action.type === 'notes') {
+                    const notes = direction === 'undo' ? action.before : action.after;
+                    await updateNotesOnBackend(action.id, notes);
+                } 
+                
                 await loadTasks();
             } finally {
                 isApplyingHistory = false;
@@ -346,6 +405,11 @@
                     btnEdit.textContent = 'Edit';
                     btnEdit.onclick = () => startEditing(span, btnEdit, task);
 
+                    const btnNotes = document.createElement('button');
+                    btnNotes.className = 'btn-notes';
+                    btnNotes.textContent = 'Notes';
+                    btnNotes.onclick = () => openNotes(task);
+
                     const btnDelete = document.createElement('button');
                     btnDelete.className = 'btn-delete';
                     btnDelete.textContent = 'Delete';
@@ -353,6 +417,7 @@
 
                     actions.appendChild(btnComplete);
                     actions.appendChild(btnEdit);
+                    actions.appendChild(btnNotes);
                     actions.appendChild(btnDelete);
 
                     li.appendChild(span);
@@ -471,7 +536,7 @@
             if (response.ok && existing) {
                 recordAction({
                     type: 'delete',
-                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed) }
+                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed), notes: existing.notes }
                 });
             }
 
@@ -485,7 +550,8 @@
                 const snapshot = latestTasks.map(t => ({
                     id: t.id,
                     title: t.title,
-                    completed: Boolean(t.completed)
+                    completed: Boolean(t.completed),
+                    notes: t.notes
                 }));
 
                 const response = await fetch('http://127.0.0.1:8000/tasks', {
@@ -512,6 +578,54 @@
                 button.innerHTML = 'Dark Mode';
             }
         }
+
+        const notesDialog = document.getElementById('notes-dialog');
+        const notesText = document.getElementById('notes-text');
+        let notesTask = null;
+
+        function openNotes(task){
+            notesTask = task;
+            document.getElementById('notes-title').textContent = task.title;
+            notesText.value = task.notes;
+            notesDialog.showModal();
+        }
+
+        async function updateNotesOnBackend(id, notes) {
+            const response = await fetch(`http://127.0.0.1:8000/tasks/${id}/notes`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json'},
+                body: JSON.stringify({notes})
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        }
+
+        async function saveNotes() {
+            const {id, notes: before} = notesTask;
+            const after = notesText.value;
+
+            if (after !== before){
+                try {
+                    await updateNotesOnBackend(id, after);
+                    recordAction ({type: 'notes', id, before, after});
+                } catch (error) {
+                    console.error('Failed to save notes:', error);
+                    alert('Could not save the notes.');
+                    return;
+                }
+            }
+
+            notesDialog.close();
+            await loadTasks();
+        }
+
+        notesDialog.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat) {
+                e.preventDefault();
+                saveNotes();
+            }
+        });
 
         // Undo / Redo shortcuts (Ctrl+Z / Ctrl+Shift+Z)
         document.addEventListener('keydown', (e) => {
@@ -590,6 +704,16 @@
             if (!li || li.querySelector('input')) return;
 
             li.querySelector('.btn-complete').click();
+        });
+
+        document.addEventListener('keydown', (e)=> {
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'i';
+            if (!isShortcut || e.repeat) return;
+
+            e.preventDefault();
+
+            const li = document.activeElement.closest('#taskList li');
+            li?.querySelector('.btn-notes')?.click();
         });
 
         // Rows of focusable elements, ordered from top to bottom
