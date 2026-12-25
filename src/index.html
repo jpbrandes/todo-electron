@@ -364,6 +364,34 @@
             undoStack.push(action);
         }
 
+        function captureTaskFocus(list){
+            const li = document.activeElement.closest('#taskList li');
+            if (!li) return null;
+
+            const column = [...li.querySelectorAll('button')].indexOf(document.activeElement);
+
+            return {
+                id: li.dataset.id,
+                row: [...list.querySelectorAll('li')].indexOf(li),
+                column: column === -1 ? 1 : column
+            };
+        }
+
+        function restoreTaskFocus(list, savedFocus){
+            if (!savedFocus) return;
+
+            const items = [...list.querySelectorAll('li')];
+            if (items.length === 0) {
+                document.getElementById('newTask').focus();
+                return;
+            }
+
+            const li = items.find(item => item.dataset.id === savedFocus.id)
+                ?? items[Math.min(savedFocus.row, items.length - 1)];
+
+                li.querySelectorAll('button')[savedFocus.column].focus();
+        }
+
         // Routine to request tasks from the backend and render them in the UI (with startup retries).
         async function loadTasks(retries = 10) {
             const list = document.getElementById('taskList');
@@ -376,15 +404,18 @@
                 const tasks = await response.json();
                 latestTasks = tasks;
 
+                const savedFocus = captureTaskFocus(list);
                 list.innerHTML = '';
 
                 if (tasks.length === 0) {
                     list.innerHTML = '<p style="text-align: center; color: var(--border-color);">No tasks added yet.</p>';
+                    restoreTaskFocus(list, savedFocus);
                     return;
                 }
 
                 tasks.forEach(task => {
                     const li = document.createElement('li');
+                    li.dataset.id = task.id;
 
                     const span = document.createElement('span');
                     span.textContent = task.title;
@@ -424,6 +455,9 @@
                     li.appendChild(actions);
                     list.appendChild(li);
                 });
+
+                restoreTaskFocus(list, savedFocus);
+
             } catch (error) {
                 if (retries > 0) {
                     setTimeout(() => loadTasks(retries - 1), 300);
