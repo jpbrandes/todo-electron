@@ -46,6 +46,8 @@ const createWindow = () => {
   const win = new BrowserWindow({
     width: 800,
     height: 600,
+    minWidth: 700,
+    minHeight: 500
   });
 
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
