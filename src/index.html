@@ -238,6 +238,16 @@
             margin-top: 12px;
         }
 
+        #searchTask {
+            box-sizing: border-box;
+            width: 100%;
+            margin-bottom: 25px;
+        }
+
+        li[hidden] {
+            display: none;
+        }
+
     </style>
 </head>
 <body>
@@ -253,6 +263,9 @@
             <input type="text" id="newTask" placeholder="What do you need to do?">
             <button class="btn-add" onclick="addTask()">Add</button>
         </div>
+
+        <input type="text" id="searchTask" placeholder="Search tasks..." hidden>
+        <p id="noResults" hidden>No matching tasks.</p>
 
         <ul id="taskList"></ul>
     </div>
@@ -372,7 +385,7 @@
 
             return {
                 id: li.dataset.id,
-                row: [...list.querySelectorAll('li')].indexOf(li),
+                row: [...list.querySelectorAll('li:not([hidden])')].indexOf(li),
                 column: column === -1 ? 1 : column
             };
         }
@@ -380,7 +393,7 @@
         function restoreTaskFocus(list, savedFocus){
             if (!savedFocus) return;
 
-            const items = [...list.querySelectorAll('li')];
+            const items = [...list.querySelectorAll('li:not([hidden])')];
             if (items.length === 0) {
                 document.getElementById('newTask').focus();
                 return;
@@ -391,6 +404,48 @@
 
                 li.querySelectorAll('button')[savedFocus.column].focus();
         }
+
+        const searchInput = document.getElementById('searchTask');
+
+        function normalizeText(text) {
+            return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+        }
+
+        function applySearchFilter() {
+            const term = normalizeText(searchInput.value.trim());
+            const items = [...document.querySelectorAll('#taskList li')];
+
+            items.forEach(li =>{
+                li.hidden = !normalizeText(li.dataset.title).includes(term);
+            });
+
+            document.getElementById('noResults').hidden =
+                items.length === 0 || items.some(li => !li.hidden);
+        }
+
+        function openSearch() {
+            searchInput.hidden = false;
+            searchInput.focus();
+            searchInput.select();
+        }
+
+        function closeSearch() {
+            searchInput.value = '';
+            searchInput.hidden = true;
+            applySearchFilter();
+            document.getElementById('newTask').focus();
+        }
+
+        searchInput.addEventListener('input', applySearchFilter);
+
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
+                e.preventDefault();
+                openSearch();
+            } else if (e.key === 'Escape' && !searchInput.hidden && !e.target.matches('#taskList li input')) {
+                closeSearch();
+            }
+        }); 
 
         // Routine to request tasks from the backend and render them in the UI (with startup retries).
         async function loadTasks(retries = 10) {
@@ -409,13 +464,18 @@
 
                 if (tasks.length === 0) {
                     list.innerHTML = '<p style="text-align: center; color: var(--border-color);">No tasks added yet.</p>';
+
+                    applySearchFilter();
                     restoreTaskFocus(list, savedFocus);
+
                     return;
                 }
 
                 tasks.forEach(task => {
                     const li = document.createElement('li');
                     li.dataset.id = task.id;
+
+                    li.dataset.title = task.title;
 
                     const span = document.createElement('span');
                     span.textContent = task.title;
@@ -455,6 +515,8 @@
                     li.appendChild(actions);
                     list.appendChild(li);
                 });
+
+                applySearchFilter();
 
                 restoreTaskFocus(list, savedFocus);
 
@@ -757,7 +819,9 @@
                 [...document.querySelectorAll('.input-group input, .input-group button')]
             ];
 
-            document.querySelectorAll('#taskList li').forEach(li => {
+            if (!searchInput.hidden) rows.push([searchInput]);
+
+            document.querySelectorAll('#taskList li:not([hidden])').forEach(li => {
                 rows.push([...li.querySelectorAll('input, button')]);
             });
 
