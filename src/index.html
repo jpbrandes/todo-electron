@@ -98,6 +98,33 @@
             background-color: var(--primary-hover);
         }
 
+        select {
+            padding: 0 8px;
+            font: inherit;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--card-bg);
+            color: var(--text-color);
+        }
+
+        select:focus-visible {
+            outline: 2px solid var(--primary-color);
+        }
+
+        .task-title {
+            flex: 1;
+        }
+
+        .priority {
+            margin: 0 10px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .priority-low { color: var(--success-color); }
+        .priority-medium { color: var(--edit-color); }
+        .priority-high { color: var(--danger-color); }
+
         ul {
             list-style: none;
             padding: 0;
@@ -335,6 +362,11 @@
 
         <div class="input-group">
             <input type="text" id="newTask" placeholder="What do you need to do?">
+            <select id="newPriority" aria-label="Priority">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+            </select>
             <button class="btn-add" onclick="addTask()">Add</button>
         </div>
 
@@ -388,7 +420,8 @@
                     id: task.id,
                     title: task.title,
                     completed: Boolean(task.completed),
-                    notes: task.notes
+                    notes: task.notes,
+                    priority: task.priority
                 })
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -404,7 +437,8 @@
                         id: task.id,
                         title: task.title,
                         completed: Boolean(task.completed),
-                        notes: task.notes
+                        notes: task.notes,
+                        priority: task.priority
                     }))
                 )
             });
@@ -431,7 +465,7 @@
                     await fetch(`http://127.0.0.1:8000/tasks/${state.id}`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ title: state.title, completed: state.completed })
+                        body: JSON.stringify({ title: state.title, completed: state.completed, priority: state.priority })
                     });
                 } else if (action.type === 'clear') {
                     if (direction === 'undo') {
@@ -566,6 +600,11 @@
 
                     const span = document.createElement('span');
                     span.textContent = task.title;
+                    span.className = 'task-title';
+
+                    const badge = document.createElement('span');
+                    badge.className = `priority priority-${task.priority}`;
+                    badge.textContent = task.priority.toUpperCase();
 
                     const isCompleted = Boolean(task.completed);
                     li.classList.toggle('completed', isCompleted);
@@ -599,6 +638,7 @@
                     actions.appendChild(btnDelete);
 
                     li.appendChild(span);
+                    li.appendChild(badge);
                     li.appendChild(actions);
                     list.appendChild(li);
                 });
@@ -631,15 +671,16 @@
                 const newTitle = input.value.trim();
                 if (!newTitle) return;
 
-                const before = { id: task.id, title: task.title, completed: Boolean(task.completed) };
-                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed) };
+                const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority };
+                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed), priority: task.priority };
 
                 await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         title: after.title,
-                        completed: after.completed
+                        completed: after.completed,
+                        priority: after.priority
                     })
                 });
 
@@ -662,11 +703,12 @@
             const input = document.getElementById('newTask');
             const title = input.value.trim();
             if (!title) return;
+            const priority = document.getElementById('newPriority').value;
 
             const response = await fetch('http://127.0.0.1:8000/tasks', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, completed: false })
+                body: JSON.stringify({ title, completed: false, priority })
             });
 
             if (!response.ok) return;
@@ -674,7 +716,7 @@
 
             recordAction({
                 type: 'create',
-                task: { id: created.id, title: created.title, completed: Boolean(created.completed) }
+                task: { id: created.id, title: created.title, completed: Boolean(created.completed), priority: created.priority }
             });
 
             input.value = '';
@@ -683,8 +725,8 @@
         }
 
         async function toggleTask(task) {
-            const before = { id: task.id, title: task.title, completed: Boolean(task.completed) };
-            const after = { id: task.id, title: task.title, completed: !task.completed };
+            const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority };
+            const after = { id: task.id, title: task.title, completed: !task.completed, priority: task.priority };
 
             try {
                 const response = await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
@@ -692,7 +734,8 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         title: after.title,
-                        completed: after.completed
+                        completed: after.completed,
+                        priority: after.priority
                     })
                 });
 
@@ -719,7 +762,7 @@
             if (response.ok && existing) {
                 recordAction({
                     type: 'delete',
-                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed), notes: existing.notes }
+                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed), notes: existing.notes, priority: existing.priority }
                 });
             }
 
@@ -734,7 +777,8 @@
                     id: t.id,
                     title: t.title,
                     completed: Boolean(t.completed),
-                    notes: t.notes
+                    notes: t.notes,
+                    priority: t.priority
                 }));
 
                 const response = await fetch('http://127.0.0.1:8000/tasks', {
@@ -939,7 +983,7 @@
         function getNavigationRows() {
             const rows = [
                 [...document.querySelectorAll('#clear-all-btn, #theme-toggle-btn')],
-                [...document.querySelectorAll('.input-group input, .input-group button')]
+                [...document.querySelectorAll('.input-group input, .input-group select, .input-group button')]
             ];
 
             if (!searchInput.hidden) rows.push([searchInput]);
