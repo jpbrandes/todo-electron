@@ -1002,6 +1002,14 @@
             rows[row][col].focus();
         });
 
+        document.addEventListener('keydown', (e) => {
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's';
+            if (!isShortcut || e.repeat) return;
+
+            e.preventDefault();
+            toggleTheme();
+        })
+
         window.addEventListener('DOMContentLoaded', () => {
             const savedTheme = localStorage.getItem('theme');
             const button = document.getElementById('theme-toggle-btn');
