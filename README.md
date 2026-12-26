@@ -32,6 +32,14 @@ Finally, start the application:
 npm start
 ```
 
+## Additional modules used in the backend
+
+- `pathlib`: Used to manipulate and read system directory paths.
+- `fastAPI`: Frameworks used in conjunction with the backend
+- `CORSMiddleware`: Control CORS(Cross-Origin Resource Sharing), allowing or blocking frontends on others domains/ports.
+- `BaseModel/Pydantic`: Base class for defining the expected format of inputs and outputs (JSON). It automatically validates types and converts data before it reaches the route.
+- `sqlite3`: database.
+
 ## Project Structure
 
 - `src`: Contains the application source code (`index.html` for the frontend and `main.py` for the FastAPI + SQLite backend).
