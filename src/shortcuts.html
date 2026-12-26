@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Keyboard Shortcuts</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Segoe UI', Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #1f2937;
+        }
+
+        body.dark-mode {
+            background-color: #1e1e1e;
+            color: #f3f4f6;
+        }
+
+        h1 {
+            font-size: 20px;
+            text-align: center;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        td {
+            padding: 8px 4px;
+            border-bottom: 1px solid #9ca3af;
+        }
+
+        kbd {
+            font-weight: 600;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <h1>Keyboard Shortcuts</h1>
+
+    <table>
+        <tr><td><kbd>/</kbd></td><td>Focus the new task input</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>Add task, save edit or press button</td></tr>
+        <tr><td><kbd>Arrow keys</kbd></td><td>Move between elements</td></tr>
+        <tr><td><kbd>Ctrl + F</kbd></td><td>Search tasks</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Close search, cancel edit or close window</td></tr>
+        <tr><td><kbd>Ctrl + K</kbd></td><td>Complete or reopen task</td></tr>
+        <tr><td><kbd>Ctrl + E</kbd></td><td>Rename task</td></tr>
+        <tr><td><kbd>Ctrl + I</kbd></td><td>Open task notes</td></tr>
+        <tr><td><kbd>Ctrl + Enter</kbd></td><td>Save notes</td></tr>
+        <tr><td><kbd>Ctrl + D</kbd></td><td>Delete task</td></tr>
+        <tr><td><kbd>Ctrl + Shift + D</kbd></td><td>Delete all tasks</td></tr>
+        <tr><td><kbd>Ctrl + Z</kbd></td><td>Undo</td></tr>
+        <tr><td><kbd>Ctrl + Shift + Z</kbd></td><td>Redo</td></tr>
+        <tr><td><kbd>Ctrl + L</kbd></td><td>Show this list</td></tr>
+    </table>
+
+    <script>
+        // Follow the theme chosen in the main window
+        if (localStorage.getItem('theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+        }
+    </script>
+</body>
+</html>

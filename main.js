@@ -29,7 +29,7 @@ function stopBackend() {
 
   try {
     if (process.platform === 'win32') {
-      // On Windows, /T restarts the entire tree (parent process + children from --reload)
+      // On Windows, /T terminates the entire tree (parent process + children from --reload)
       execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
     } else {
       // On Linux/macOS, a negative sign (-pid) kills the entire group of processes
@@ -42,6 +42,33 @@ function stopBackend() {
   }
 }
 
+let shortcutsWindow = null;
+
+function openShortcutsWindow(parent) { 
+  
+  if (shortcutsWindow) {
+    shortcutsWindow.focus();
+    return;
+  }
+
+  shortcutsWindow = new BrowserWindow({
+    width: 420,
+    height: 700,
+    parent,
+    autoHideMenuBar: true,
+  });
+
+  shortcutsWindow.loadFile(path.join(__dirname, 'src', 'shortcuts.html'));
+
+  shortcutsWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') shortcutsWindow.close();
+  });
+
+  shortcutsWindow.on('closed', () => {
+    shortcutsWindow = null;
+  });
+}
+
 const createWindow = () => {
   const win = new BrowserWindow({
     width: 800,
@@ -51,6 +78,14 @@ const createWindow = () => {
   });
 
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+
+  win.webContents.on('before-input-event', (event, input) => {
+    const isShortcut = (input.control || input.meta) && !input.shift && input.key.toLowerCase() === 'l';
+    if (input.type !== 'keyDown' || !isShortcut) return;
+
+    event.preventDefault();
+    openShortcutsWindow(win);
+  });
 };
 
 app.whenReady().then(() => {

@@ -42,6 +42,6 @@ npm start
 
 ## Project Structure
 
-- `src`: Contains the application source code (`index.html` for the frontend and `main.py` for the FastAPI + SQLite backend).
+- `src`: It contains the application's source code (`index.html` for the front end and `main.py` for the FastAPI + SQLite back end). It also includes the `shortcuts.html` file, which lists the program's shortcuts. 
 - `main.js`: Electron main process that manages the desktop window and starts/stops the backend server.
 - `package-lock.json` and `package.json` describes de application.
