@@ -248,6 +248,79 @@
             display: none;
         }
 
+        .layout {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .calendar {
+            box-sizing: border-box;
+            padding: 20px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .calendar-header button {
+            padding: 4px 12px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+            text-align: center;
+        }
+
+        .calendar-grid span {
+            padding: 6px 0;
+            border-radius: 6px;
+        }
+
+        .calendar-weekdays {
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .calendar-grid span.today {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        @media (min-width: 1000px) {
+
+            body {
+                max-width: 920px;
+            }
+        
+            .layout {
+                flex-direction: row;
+                align-items: flex-start;
+            }
+
+            .layout .container {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .calendar {
+                width: 300px;
+                flex-shrink: 0;
+            }
+
+        }
+
     </style>
 </head>
 <body>
@@ -256,6 +329,7 @@
     <button id="clear-all-btn" onclick="deleteAllTasks()">Clear All</button>
     <button id="theme-toggle-btn" onclick="toggleTheme()">Dark Mode</button>
 
+    <div class="layout">
     <div class="container">
         <h1>ToDoList</h1>
 
@@ -268,6 +342,19 @@
         <p id="noResults" hidden>No matching tasks.</p>
 
         <ul id="taskList"></ul>
+    </div>
+
+    <aside class="calendar">
+        <div class="calendar-header">
+            <button onclick="changeMonth(-1)" aria-label="Previous month">&lt;</button>
+            <strong id="calendar-title"></strong>
+            <button onclick="changeMonth(1)" aria-label="Next month">&gt;</button>
+        </div>
+        <div class="calendar-grid calendar-weekdays">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+        </div>
+        <div class="calendar-grid" id="calendar-days"></div>
+    </aside>
     </div>
 
     <dialog id="notes-dialog">
@@ -812,6 +899,42 @@
             li?.querySelector('.btn-notes')?.click();
         });
 
+        let calendarDate = new Date();
+
+        function renderCalendar() {
+            const year = calendarDate.getFullYear();
+            const month = calendarDate.getMonth();
+            const firstWeekday = new Date(year, month, 1).getDay();
+            const totalDays = new Date(year, month + 1, 0).getDate();
+            const today = new Date();
+            const days = document.getElementById('calendar-days');
+
+            document.getElementById('calendar-title').textContent =
+                calendarDate.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+            days.innerHTML = '';
+
+            // Empty cells until the first weekday of the month
+
+            for (let i = 0; i < firstWeekday; i++) {
+                days.appendChild(document.createElement('span'));
+            }
+
+            for (let day = 1; day <= totalDays; day++){
+                const cell = document.createElement('span');
+                cell.textContent = day;
+                cell.classList.toggle('today',
+                    new Date(year, month, day).toDateString() === today.toDateString());
+                days.appendChild(cell);
+            }
+        }
+
+        function changeMonth(offset) {
+            calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + offset, 1);
+            renderCalendar();
+        }
+        
+        renderCalendar();
+
         // Rows of focusable elements, ordered from top to bottom
         function getNavigationRows() {
             const rows = [
@@ -824,6 +947,8 @@
             document.querySelectorAll('#taskList li:not([hidden])').forEach(li => {
                 rows.push([...li.querySelectorAll('input, button')]);
             });
+
+            rows.push([...document.querySelectorAll('.calendar button')]);
 
             return rows;
         }
