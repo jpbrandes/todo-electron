@@ -32,7 +32,7 @@ Finally, start the application:
 npm start
 ```
 
-## Additional modules used in the backend
+### Additional modules used in the backend
 
 - `pathlib`: Used to manipulate and read system directory paths.
 - `fastAPI`: Frameworks used in conjunction with the backend
@@ -40,7 +40,7 @@ npm start
 - `BaseModel/Pydantic`: Base class for defining the expected format of inputs and outputs (JSON). It automatically validates types and converts data before it reaches the route.
 - `sqlite3`: database.
 
-## Project Structure
+### Project Structure
 
 - `src`: It contains the application's source code (`index.html` for the front end and `main.py` for the FastAPI + SQLite back end). It also includes the `shortcuts.html` file, which lists the program's shortcuts. 
 - `main.js`: Electron main process that manages the desktop window and starts/stops the backend server.
