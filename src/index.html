@@ -281,6 +281,25 @@
             gap: 20px;
         }
 
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .data-actions {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .data-actions button {
+            flex: 1;
+            border: 1px solid var(--border-color);
+            background-color: var(--card-bg);
+            color: var(--text-color);
+        }
+
         .calendar {
             box-sizing: border-box;
             padding: 20px;
@@ -341,7 +360,7 @@
                 min-width: 0;
             }
 
-            .calendar {
+            .sidebar {
                 width: 300px;
                 flex-shrink: 0;
             }
@@ -376,6 +395,13 @@
         <ul id="taskList"></ul>
     </div>
 
+    <div class="sidebar">
+    <div class="data-actions">
+        <button id="export-btn" onclick="exportTasks()">Export CSV</button>
+        <button id="import-btn" onclick="importInput.click()">Import CSV</button>
+        <input type="file" id="import-file" accept=".csv" hidden>
+    </div>
+
     <aside class="calendar">
         <div class="calendar-header">
             <button onclick="changeMonth(-1)" aria-label="Previous month">&lt;</button>
@@ -387,6 +413,7 @@
         </div>
         <div class="calendar-grid" id="calendar-days"></div>
     </aside>
+    </div>
     </div>
 
     <dialog id="notes-dialog">
@@ -472,6 +499,14 @@
                         await restoreTasksBulkOnBackend(action.tasks);
                     } else {
                         await fetch('http://127.0.0.1:8000/tasks', { method: 'DELETE' });
+                    }
+                } else if (action.type === 'import') {
+                    if (direction === 'undo') {
+                        for (const task of action.tasks) {
+                            await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, { method: 'DELETE' });
+                        }
+                    } else {
+                        await restoreTasksBulkOnBackend(action.tasks);
                     }
                 } else if (action.type === 'notes') {
                     const notes = direction === 'undo' ? action.before : action.after;
@@ -911,7 +946,7 @@
         });
 
         document.addEventListener('keydown', (e) => {
-            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'e';
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e';
             if (!isShortcut || e.repeat) return;
 
             e.preventDefault();
@@ -934,13 +969,71 @@
         });
 
         document.addEventListener('keydown', (e)=> {
-            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'i';
+            const isShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i';
             if (!isShortcut || e.repeat) return;
 
             e.preventDefault();
 
             const li = document.activeElement.closest('#taskList li');
             li?.querySelector('.btn-notes')?.click();
+        });
+
+        const importInput = document.getElementById('import-file');
+
+        async function exportTasks() {
+            try {
+                const response = await fetch('http://127.0.0.1:8000/tasks/export');
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                // The BOM helps spreadsheet apps detect UTF-8
+                const blob = new Blob(['\uFEFF' + await response.text()], { type: 'text/csv;charset=utf-8' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = 'tasks.csv';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            } catch (error) {
+                console.error('Failed to export tasks:', error);
+                alert('Could not export the tasks.');
+            }
+        }
+
+        async function importTasks(file) {
+            try {
+                const response = await fetch('http://127.0.0.1:8000/tasks/import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content: await file.text() })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail);
+
+                if (data.length) recordAction({ type: 'import', tasks: data });
+                await loadTasks();
+            } catch (error) {
+                console.error('Failed to import tasks:', error);
+                alert(`Could not import the file. ${error.message}`);
+            }
+        }
+
+        importInput.addEventListener('change', () => {
+            const [file] = importInput.files;
+            if (file) importTasks(file);
+            importInput.value = ''; // allows picking the same file again
+        });
+
+        // Export / Import shortcuts (Ctrl+Shift+E / Ctrl+Shift+I)
+        document.addEventListener('keydown', (e) => {
+            if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.repeat) return;
+
+            // e.code identifies the physical key, regardless of Shift or layout
+            if (e.code === 'KeyE') {
+                e.preventDefault();
+                exportTasks();
+            } else if (e.code === 'KeyI') {
+                e.preventDefault();
+                importInput.click();
+            }
         });
 
         let calendarDate = new Date();
@@ -992,6 +1085,7 @@
                 rows.push([...li.querySelectorAll('input, button')]);
             });
 
+            rows.push([...document.querySelectorAll('.data-actions button')]);
             rows.push([...document.querySelectorAll('.calendar button')]);
 
             return rows;

@@ -1,9 +1,11 @@
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import sqlite3
-from typing import Literal
+from typing import Literal, get_args
+import csv
+import io
 
 # These two lines will create a root directory, and the database.db file will be created in that root directory so it's located alongside the backend.
 BASE_DIR = Path(__file__).resolve().parent
@@ -168,3 +170,51 @@ def update_notes(task_id: int, payload: TaskNotes):
     conn.commit()
     conn.close()
     return {"message": "Notes updated successfully!"}
+
+CSV_FIELDS = ["title", "completed", "priority", "notes"]
+
+
+class CsvPayload(BaseModel):
+    content: str
+
+
+@app.get("/tasks/export")
+def export_tasks():
+    conn = connect_db()
+    rows = conn.execute("SELECT title, completed, priority, notes FROM tasks").fetchall()
+    conn.close()
+
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDS)
+    writer.writeheader()
+    writer.writerows(dict(row) for row in rows)
+    return Response(content=buffer.getvalue(), media_type="text/csv")
+
+@app.post("/tasks/import")
+def import_tasks(payload: CsvPayload):
+    reader = csv.DictReader(io.StringIO(payload.content.lstrip("\ufeff"), newline=""))
+    if not reader.fieldnames or "title" not in reader.fieldnames:
+        raise HTTPException(400, "The CSV must have a 'title' column.")
+
+    # Validate the whole file before writing anything
+
+    tasks = []
+    for number, row in enumerate(reader, start=1):
+        title = (row.get("title") or "").strip()
+        priority = (row.get("priority") or "medium").strip().lower()
+        if not title or priority not in get_args(Priority):
+            raise HTTPException(400, f"Invalid data in record {number}.")
+
+        completed = (row.get("completed") or "").strip().lower() in ("1", "true")
+        tasks.append({"title": title, "completed": completed, "priority": priority, "notes": row.get('notes') or ""})
+
+    conn = connect_db()
+    for task in tasks:
+        cursor = conn.execute(
+            "INSERT INTO tasks (title, completed, priority, notes) VALUES (?, ?, ?, ?)",
+            (task["title"], task["completed"], task["priority"], task["notes"]),
+        )
+        task["id"] = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return tasks
