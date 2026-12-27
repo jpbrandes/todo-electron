@@ -344,6 +344,43 @@
             color: white;
         }
 
+        .calendar-grid .calendar-day {
+            padding: 6px 0;
+            font-size: inherit;
+            font-weight: normal;
+            background: none;
+            color: inherit;
+        }
+
+        .calendar-grid .calendar-day.today {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .calendar-grid .calendar-day.selected {
+            box-shadow: inset 0 0 0 2px var(--danger-color);
+        }
+
+        #due-chip {
+            margin-bottom: 15px;
+            padding: 4px 10px;
+            font-size: 13px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+
+        .due-date {
+            margin-right: 10px;
+            font-size: 12px;
+        }
+
+        li.overdue .task-title {
+            color: var(--danger-color);
+            font-weight: 700;
+            text-decoration: underline;
+        }
+
         @media (min-width: 1000px) {
 
             body {
@@ -389,6 +426,8 @@
             <button class="btn-add" onclick="addTask()">Add</button>
         </div>
 
+        <button id="due-chip" onclick="setDueDate('')" hidden></button>
+
         <input type="text" id="searchTask" placeholder="Search tasks..." hidden>
         <p id="noResults" hidden>No matching tasks.</p>
 
@@ -427,6 +466,27 @@
 
     <script>
         const MAX_HISTORY = 50;
+        let selectedDate = '';
+
+        // Local date as YYYY-MM-DD (toISOString would use UTC)
+        function toISODate(date) {
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${date.getFullYear()}-${month}-${day}`;
+        }
+
+        function setDueDate(isoDate) {
+            selectedDate = isoDate;
+
+            const chip = document.getElementById('due-chip');
+            chip.hidden = !isoDate;
+            chip.textContent = `Due: ${isoDate} (remove)`;
+
+            document.querySelectorAll('.calendar-day').forEach(button => {
+                button.classList.toggle('selected', button.dataset.date === isoDate);
+            });
+            document.getElementById('newTask').focus();
+        }
         const undoStack = [];
         const redoStack = [];
         let isApplyingHistory = false;
@@ -448,7 +508,8 @@
                     title: task.title,
                     completed: Boolean(task.completed),
                     notes: task.notes,
-                    priority: task.priority
+                    priority: task.priority,
+                    due_date: task.due_date
                 })
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -465,7 +526,8 @@
                         title: task.title,
                         completed: Boolean(task.completed),
                         notes: task.notes,
-                        priority: task.priority
+                        priority: task.priority,
+                        due_date: task.due_date
                     }))
                 )
             });
@@ -492,7 +554,7 @@
                     await fetch(`http://127.0.0.1:8000/tasks/${state.id}`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ title: state.title, completed: state.completed, priority: state.priority })
+                        body: JSON.stringify({ title: state.title, completed: state.completed, priority: state.priority, due_date: state.due_date })
                     });
                 } else if (action.type === 'clear') {
                     if (direction === 'undo') {
@@ -644,6 +706,12 @@
                     const isCompleted = Boolean(task.completed);
                     li.classList.toggle('completed', isCompleted);
 
+                    const dueLabel = document.createElement('span');
+                    dueLabel.className = 'due-date';
+                    dueLabel.textContent = task.due_date;
+                    li.classList.toggle('overdue',
+                        !isCompleted && task.due_date !== '' && task.due_date < toISODate(new Date()));
+
                     const actions = document.createElement('div');
                     actions.className = 'actions';
 
@@ -674,6 +742,7 @@
 
                     li.appendChild(span);
                     li.appendChild(badge);
+                    li.appendChild(dueLabel);
                     li.appendChild(actions);
                     list.appendChild(li);
                 });
@@ -706,8 +775,8 @@
                 const newTitle = input.value.trim();
                 if (!newTitle) return;
 
-                const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority };
-                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed), priority: task.priority };
+                const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority, due_date: task.due_date };
+                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed), priority: task.priority, due_date: task.due_date };
 
                 await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
                     method: 'PUT',
@@ -715,7 +784,8 @@
                     body: JSON.stringify({
                         title: after.title,
                         completed: after.completed,
-                        priority: after.priority
+                        priority: after.priority,
+                        due_date: after.due_date
                     })
                 });
 
@@ -743,7 +813,7 @@
             const response = await fetch('http://127.0.0.1:8000/tasks', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, completed: false, priority })
+                body: JSON.stringify({ title, completed: false, priority, due_date: selectedDate })
             });
 
             if (!response.ok) return;
@@ -751,17 +821,18 @@
 
             recordAction({
                 type: 'create',
-                task: { id: created.id, title: created.title, completed: Boolean(created.completed), priority: created.priority }
+                task: { id: created.id, title: created.title, completed: Boolean(created.completed), priority: created.priority, due_date: created.due_date }
             });
 
             input.value = '';
+            setDueDate('');
             input.blur();
             await loadTasks();
         }
 
         async function toggleTask(task) {
-            const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority };
-            const after = { id: task.id, title: task.title, completed: !task.completed, priority: task.priority };
+            const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority, due_date: task.due_date };
+            const after = { id: task.id, title: task.title, completed: !task.completed, priority: task.priority, due_date: task.due_date };
 
             try {
                 const response = await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
@@ -770,7 +841,8 @@
                     body: JSON.stringify({
                         title: after.title,
                         completed: after.completed,
-                        priority: after.priority
+                        priority: after.priority,
+                        due_date: after.due_date
                     })
                 });
 
@@ -797,7 +869,7 @@
             if (response.ok && existing) {
                 recordAction({
                     type: 'delete',
-                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed), notes: existing.notes, priority: existing.priority }
+                    task: { id: existing.id, title: existing.title, completed: Boolean(existing.completed), notes: existing.notes, priority: existing.priority, due_date: existing.due_date }
                 });
             }
 
@@ -813,7 +885,8 @@
                     title: t.title,
                     completed: Boolean(t.completed),
                     notes: t.notes,
-                    priority: t.priority
+                    priority: t.priority,
+                    due_date: t.due_date
                 }));
 
                 const response = await fetch('http://127.0.0.1:8000/tasks', {
@@ -1057,10 +1130,13 @@
             }
 
             for (let day = 1; day <= totalDays; day++){
-                const cell = document.createElement('span');
+                const cell = document.createElement('button');
                 cell.textContent = day;
-                cell.classList.toggle('today',
-                    new Date(year, month, day).toDateString() === today.toDateString());
+                cell.className = 'calendar-day';
+                cell.dataset.date = toISODate(new Date(year, month, day));
+                cell.classList.toggle('today', cell.dataset.date === toISODate(today));
+                cell.classList.toggle('selected', cell.dataset.date === selectedDate);
+                cell.onclick = () => setDueDate(cell.dataset.date);
                 days.appendChild(cell);
             }
         }
@@ -1079,6 +1155,9 @@
                 [...document.querySelectorAll('.input-group input, .input-group select, .input-group button')]
             ];
 
+            const chip = document.getElementById('due-chip');
+            if (!chip.hidden) rows.push([chip]);
+
             if (!searchInput.hidden) rows.push([searchInput]);
 
             document.querySelectorAll('#taskList li:not([hidden])').forEach(li => {
@@ -1086,7 +1165,9 @@
             });
 
             rows.push([...document.querySelectorAll('.data-actions button')]);
-            rows.push([...document.querySelectorAll('.calendar button')]);
+            rows.push([...document.querySelectorAll('.calendar-header button')]);
+            rows.push([document.querySelector('.calendar-day.selected, .calendar-day.today')
+                ?? document.querySelector('.calendar-day')]);
 
             return rows;
         }
@@ -1121,6 +1202,17 @@
             }
 
             e.preventDefault();
+
+            // Calendar days move by one day or by one week
+            if (current.matches('.calendar-day')) {
+                const days = [...document.querySelectorAll('.calendar-day')];
+                const step = rowStep * 7 + colStep;
+                const target = days[days.indexOf(current) + step];
+
+                if (target) target.focus();
+                else if (e.key === 'ArrowUp') document.querySelector('.calendar-header button').focus();
+                return;
+            }
 
             const rows = getNavigationRows();
             const clamp = (value, max) => Math.max(0, Math.min(value, max));

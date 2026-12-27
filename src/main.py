@@ -1,11 +1,12 @@
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import sqlite3
 from typing import Literal, get_args
 import csv
 import io
+from datetime import date
 
 # These two lines will create a root directory, and the database.db file will be created in that root directory so it's located alongside the backend.
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,6 +43,9 @@ def connect_db():  # Creates the file if it is missing
     if "priority" not in columns:
         conn.execute("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium'")
 
+    if "due_date" not in columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN due_date TEXT NOT NULL DEFAULT ''")
+
     conn.commit()
     return conn
 
@@ -55,10 +59,14 @@ init_db()
 Priority = Literal["low", "medium", "high"]
 
 
+DATE_PATTERN = r"^(\d{4}-\d{2}-\d{2})?$"
+
+
 class Task(BaseModel):
     title: str
     completed: bool = False
     priority: Priority = "medium"
+    due_date: str = Field("", pattern=DATE_PATTERN)
 
 
 class TaskRestore(BaseModel):
@@ -66,6 +74,7 @@ class TaskRestore(BaseModel):
     title: str
     completed: bool = False
     priority: Priority = "medium"
+    due_date: str = Field("", pattern=DATE_PATTERN)
     notes: str = ""
 
 
@@ -78,13 +87,13 @@ def create_task(task: Task):
     conn = connect_db()
     cursor = conn.cursor()
     cursor.execute(
-        "INSERT INTO tasks (title, completed, priority) VALUES (?, ?, ?)",
-        (task.title, task.completed, task.priority),
+        "INSERT INTO tasks (title, completed, priority, due_date) VALUES (?, ?, ?, ?)",
+        (task.title, task.completed, task.priority, task.due_date),
     )
     conn.commit()
     new_id = cursor.lastrowid
     conn.close()
-    return {"id": new_id, "title": task.title, "completed": task.completed, "priority": task.priority}
+    return {"id": new_id, "title": task.title, "completed": task.completed, "priority": task.priority, "due_date": task.due_date}
 
 
 @app.post("/tasks/restore")
@@ -93,10 +102,10 @@ def restore_task(task: TaskRestore):
     cursor = conn.cursor()
     cursor.execute(
         """
-        INSERT OR REPLACE INTO tasks (id, title, completed, notes, priority)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO tasks (id, title, completed, notes, priority, due_date)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (task.id, task.title, task.completed, task.notes, task.priority),
+        (task.id, task.title, task.completed, task.notes, task.priority, task.due_date),
     )
     conn.commit()
     conn.close()
@@ -110,10 +119,10 @@ def restore_tasks_bulk(tasks: list[TaskRestore]):
     for task in tasks:
         cursor.execute(
             """
-            INSERT OR REPLACE INTO tasks (id, title, completed, notes, priority)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO tasks (id, title, completed, notes, priority, due_date)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (task.id, task.title, task.completed, task.notes, task.priority),
+            (task.id, task.title, task.completed, task.notes, task.priority, task.due_date),
         )
     conn.commit()
     conn.close()
@@ -135,8 +144,8 @@ def update_task(task_id: int, task: Task):
     conn = connect_db()
     cursor = conn.cursor()
     cursor.execute(
-        "UPDATE tasks SET title = ?, completed = ?, priority = ? WHERE id = ?",
-        (task.title, task.completed, task.priority, task_id),
+        "UPDATE tasks SET title = ?, completed = ?, priority = ?, due_date = ? WHERE id = ?",
+        (task.title, task.completed, task.priority, task.due_date, task_id),
     )
     conn.commit()
     conn.close()
@@ -171,7 +180,7 @@ def update_notes(task_id: int, payload: TaskNotes):
     conn.close()
     return {"message": "Notes updated successfully!"}
 
-CSV_FIELDS = ["title", "completed", "priority", "notes"]
+CSV_FIELDS = ["title", "completed", "priority", "notes", "due_date"]
 
 
 class CsvPayload(BaseModel):
@@ -181,7 +190,7 @@ class CsvPayload(BaseModel):
 @app.get("/tasks/export")
 def export_tasks():
     conn = connect_db()
-    rows = conn.execute("SELECT title, completed, priority, notes FROM tasks").fetchall()
+    rows = conn.execute("SELECT title, completed, priority, notes, due_date FROM tasks").fetchall()
     conn.close()
 
     buffer = io.StringIO()
@@ -205,14 +214,21 @@ def import_tasks(payload: CsvPayload):
         if not title or priority not in get_args(Priority):
             raise HTTPException(400, f"Invalid data in record {number}.")
 
+        due_date = (row.get("due_date") or "").strip()
+        if due_date:
+            try:
+                due_date = date.fromisoformat(due_date).isoformat()
+            except ValueError:
+                raise HTTPException(400, f"Invalid date in record {number}.")
+
         completed = (row.get("completed") or "").strip().lower() in ("1", "true")
-        tasks.append({"title": title, "completed": completed, "priority": priority, "notes": row.get('notes') or ""})
+        tasks.append({"title": title, "completed": completed, "priority": priority, "notes": row.get('notes') or "", "due_date": due_date})
 
     conn = connect_db()
     for task in tasks:
         cursor = conn.execute(
-            "INSERT INTO tasks (title, completed, priority, notes) VALUES (?, ?, ?, ?)",
-            (task["title"], task["completed"], task["priority"], task["notes"]),
+            "INSERT INTO tasks (title, completed, priority, notes, due_date) VALUES (?, ?, ?, ?, ?)",
+            (task["title"], task["completed"], task["priority"], task["notes"], task["due_date"]),
         )
         task["id"] = cursor.lastrowid
     conn.commit()
