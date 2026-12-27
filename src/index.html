@@ -33,6 +33,7 @@
             --danger-hover: #dc2626;
             --edit-color: #f59e0b;
             --edit-hover: #d97706;
+            color-scheme: dark;
         }
 
         body {
@@ -269,6 +270,24 @@
             box-sizing: border-box;
             width: 100%;
             margin-bottom: 25px;
+        }
+
+        li.editing {
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        li.editing input[type="text"] {
+            flex-basis: 100%;
+        }
+
+        input[type="date"] {
+            padding: 6px 8px;
+            font: inherit;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--card-bg);
+            color: var(--text-color);
         }
 
         li[hidden] {
@@ -692,7 +711,7 @@
             if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
                 e.preventDefault();
                 openSearch();
-            } else if (e.key === 'Escape' && !searchInput.hidden && !e.target.matches('#taskList li input')) {
+            } else if (e.key === 'Escape' && !searchInput.hidden && !e.target.matches('#taskList li input, #taskList li select')) {
                 closeSearch();
             }
         }); 
@@ -802,6 +821,18 @@
             input.style.flex = '1';
             input.style.marginRight = '10px';
 
+            const prioritySelect = document.createElement('select');
+            prioritySelect.setAttribute('aria-label', "Priority");
+            ['low', 'medium', 'high'].forEach(level => {
+                prioritySelect.add(new Option(level.toUpperCase(), level));
+            });
+            prioritySelect.value = task.priority;
+
+            const dueInput = document.createElement('input');
+            dueInput.type = 'date';
+            dueInput.setAttribute('aria-label', 'Due date');
+            dueInput.value = task.due_date;
+
             const btnSave = document.createElement('button');
             btnSave.className = 'btn-complete';
             btnSave.textContent = 'Save';
@@ -811,7 +842,7 @@
                 if (!newTitle) return;
 
                 const before = { id: task.id, title: task.title, completed: Boolean(task.completed), priority: task.priority, due_date: task.due_date };
-                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed), priority: task.priority, due_date: task.due_date };
+                const after = { id: task.id, title: newTitle, completed: Boolean(task.completed), priority: prioritySelect.value, due_date: dueInput.value };
 
                 await fetch(`http://127.0.0.1:8000/tasks/${task.id}`, {
                     method: 'PUT',
@@ -829,12 +860,24 @@
             };
 
             btnSave.onclick = saveChanges;
-            input.onkeydown = (e) => {
-                if (e.key === 'Enter') saveChanges();
+
+            const handleEditKeys = (e) => {
+                if (e.key === 'Enter' && !e.repeat) {
+                    e.preventDefault();
+                    saveChanges();
+                }
+
                 if (e.key === 'Escape') loadTasks();
             };
 
+            [input, prioritySelect, dueInput].forEach(control => control.onkeydown = handleEditKeys);
+
+            const li = btnEdit.closest('li');
+            li.classList.add('editing');
+            li.querySelector('.priority').replaceWith(prioritySelect);
+            li.querySelector('.due-date').replaceWith(dueInput);
             span.replaceWith(input);
+
             btnEdit.replaceWith(btnSave);
             input.focus();
         }
@@ -1047,7 +1090,7 @@
             e.preventDefault();
 
             // Ignore while typing, to avoid deleting a task during editing
-            if (document.activeElement.matches('input, textarea')) return;
+            if (document.activeElement.matches('input, select, textarea')) return;
 
             const li = document.activeElement.closest('#taskList li');
             if (li) li.querySelector('.btn-delete').click();
@@ -1196,7 +1239,7 @@
             if (!searchInput.hidden) rows.push([searchInput]);
 
             document.querySelectorAll('#taskList li:not([hidden])').forEach(li => {
-                rows.push([...li.querySelectorAll('input, button')]);
+                rows.push([...li.querySelectorAll('input, select, button')]);
             });
 
             rows.push([...document.querySelectorAll('.data-actions button')]);
@@ -1229,6 +1272,9 @@
 
             const [rowStep, colStep] = moves[e.key];
             const current = document.activeElement;
+
+            // Date fields need the arrows to change day, month and year
+            if (current.matches('input[type="date"]')) return;
 
             // Inside text fields, only leave when the cursor is already at the edge
             if (current.matches('input[type="text"]') && colStep !== 0) {
