@@ -34,11 +34,16 @@ npm start
 
 ### Additional modules used in the backend
 
-- `pathlib`: Used to manipulate and read system directory paths.
-- `fastAPI`: Frameworks used in conjunction with the backend
-- `CORSMiddleware`: Control CORS(Cross-Origin Resource Sharing), allowing or blocking frontends on others domains/ports.
-- `BaseModel/Pydantic`: Base class for defining the expected format of inputs and outputs (JSON). It automatically validates types and converts data before it reaches the route.
-- `sqlite3`: database.
+- `from pathlib import Path`: Handles file and folder paths in a portable manner across operating systems (e.g., setting the path to the SQLite .db file).
+- `from fastapi import FastAPI, HTTPException, Response`: FastAPI creates the application and routes; HTTPException triggers standard HTTP errors (e.g., 404, 400); Response allows you to control the status, headers, and raw body (useful for returning files).
+- `from fastapi.middleware.cors import CORSMiddleware`: Configure CORS to allow a front-end running on a different domain or port (e.g., React/Vite on localhost:5173) to make requests to the API in the browser.
+- `from pydantic import BaseModel, Field`: Defines the API input and output contracts/schemas with automatic validation; Field adds rules (min/max, default, description, alias).
+- `import sqlite3`: Python's standard library for connecting to, executing SQL, and persisting data in a local SQLite database.
+- `from typing import Literal, get_args`: A literal restricts a field to exact values (e.g., Literal[“pending”, “paid”]); get_args retrieves these values at runtime (e.g., to validate or set up filters).
+- `import csv`: Reads and writes data in CSV format (e.g., generates spreadsheets/reports from database rows).
+- `import io`: Creates buffers in memory (like io.StringIO), often used in conjunction with csv and Response to generate and download a CSV file without saving a temporary file to disk.
+- `from datetime import date`: Represents dates (year-month-day, without a time), which is useful for due date/posting fields, period filters, and validation in Pydantic.
+
 
 ### Project Structure
 
