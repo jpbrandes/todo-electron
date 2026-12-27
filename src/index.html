@@ -1022,15 +1022,15 @@
             importInput.value = ''; // allows picking the same file again
         });
 
-        // Export / Import shortcuts (Ctrl+Shift+E / Ctrl+Shift+I)
+        // Export / Import shortcuts (Ctrl+Shift+Q / Ctrl+Shift+E)
         document.addEventListener('keydown', (e) => {
             if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.repeat) return;
 
             // e.code identifies the physical key, regardless of Shift or layout
-            if (e.code === 'KeyE') {
+            if (e.code === 'KeyQ') {
                 e.preventDefault();
                 exportTasks();
-            } else if (e.code === 'KeyI') {
+            } else if (e.code === 'KeyE') {
                 e.preventDefault();
                 importInput.click();
             }
