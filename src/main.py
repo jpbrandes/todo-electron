@@ -7,10 +7,14 @@ from typing import Literal, get_args
 import csv
 import io
 from datetime import date
+import shutil
+import threading
 
 # These two lines will create a root directory, and the database.db file will be created in that root directory so it's located alongside the backend.
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "database.db"
+BACKUP_PATH = BASE_DIR / "database.backup.db"
+restore_lock = threading.Lock()
 
 
 app = FastAPI()
@@ -25,7 +29,28 @@ app.add_middleware(
 )
 
 
+def restore_db_if_missing():
+    with restore_lock:
+        if not DB_PATH.exists() and BACKUP_PATH.exists():
+            temp_path = DB_PATH.with_suffix(".tmp")
+            shutil.copyfile(BACKUP_PATH, temp_path)
+            temp_path.replace(DB_PATH)
+
+
+def backup_db(conn):
+    backup_conn = sqlite3.connect(BACKUP_PATH)
+    try:
+        conn.backup(backup_conn)
+    finally:
+        backup_conn.close()
+
+def commit_and_backup(conn):
+    conn.commit()
+    backup_db(conn)
+
+
 def connect_db():  # Creates the file if it is missing
+    restore_db_if_missing()
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("""
@@ -47,6 +72,10 @@ def connect_db():  # Creates the file if it is missing
         conn.execute("ALTER TABLE tasks ADD COLUMN due_date TEXT NOT NULL DEFAULT ''")
 
     conn.commit()
+
+    if not BACKUP_PATH.exists():
+        backup_db(conn)
+
     return conn
 
 
@@ -90,7 +119,7 @@ def create_task(task: Task):
         "INSERT INTO tasks (title, completed, priority, due_date) VALUES (?, ?, ?, ?)",
         (task.title, task.completed, task.priority, task.due_date),
     )
-    conn.commit()
+    commit_and_backup(conn)
     new_id = cursor.lastrowid
     conn.close()
     return {"id": new_id, "title": task.title, "completed": task.completed, "priority": task.priority, "due_date": task.due_date}
@@ -107,7 +136,7 @@ def restore_task(task: TaskRestore):
         """,
         (task.id, task.title, task.completed, task.notes, task.priority, task.due_date),
     )
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return {"id": task.id, "title": task.title, "completed": task.completed}
 
@@ -124,7 +153,7 @@ def restore_tasks_bulk(tasks: list[TaskRestore]):
             """,
             (task.id, task.title, task.completed, task.notes, task.priority, task.due_date),
         )
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return {"restored": len(tasks)}
 
@@ -147,7 +176,7 @@ def update_task(task_id: int, task: Task):
         "UPDATE tasks SET title = ?, completed = ?, priority = ?, due_date = ? WHERE id = ?",
         (task.title, task.completed, task.priority, task.due_date, task_id),
     )
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return {"message": "Task updated successfully!"}
 
@@ -157,7 +186,7 @@ def delete_task(task_id: int):
     conn = connect_db()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return {"message": "Task deleted successfully!"}
 
@@ -167,7 +196,7 @@ def delete_all_tasks():
     conn = connect_db()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM tasks")
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return {"message": "All tasks deleted successfully!"}
 
@@ -176,7 +205,7 @@ def delete_all_tasks():
 def update_notes(task_id: int, payload: TaskNotes):
     conn = connect_db()
     conn.execute("UPDATE tasks SET notes = ? WHERE id = ?", (payload.notes, task_id))
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return {"message": "Notes updated successfully!"}
 
@@ -231,6 +260,6 @@ def import_tasks(payload: CsvPayload):
             (task["title"], task["completed"], task["priority"], task["notes"], task["due_date"]),
         )
         task["id"] = cursor.lastrowid
-    conn.commit()
+    commit_and_backup(conn)
     conn.close()
     return tasks
