@@ -381,6 +381,7 @@
         }
 
         .calendar-grid .calendar-day {
+            position: relative;
             padding: 6px 0;
             font-size: inherit;
             font-weight: normal;
@@ -395,6 +396,32 @@
 
         .calendar-grid .calendar-day.selected {
             box-shadow: inset 0 0 0 2px var(--danger-color);
+        }
+
+        .calendar-grid .calendar-day.has-tasks::after,
+        .calendar-grid .calendar-day.has-completed-tasks::after {
+            content: "";
+            position: absolute;
+            bottom: 3px;
+            left: 50%;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            transform: translateX(-50%);
+        }
+
+        .calendar-grid .calendar-day.has-tasks::after {
+            background-color: var(--danger-color);
+        }
+
+        .calendar-grid .calendar-day.has-completed-tasks::after {
+            background-color: var(--success-color);
+        }
+
+        /* Keep the indicator dot visible over the "today" background */
+        .calendar-grid .calendar-day.today.has-tasks::after,
+        .calendar-grid .calendar-day.today.has-completed-tasks::after {
+            background-color: #ffffff;
         }
 
         #due-chip {
@@ -537,7 +564,7 @@
             if (isApplyingHistory) return;
             undoStack.push(action);
             if (undoStack.length > MAX_HISTORY) undoStack.shift();
-            redoStack.length = 0; // Nova ação invalida o histórico de refazer
+            redoStack.length = 0; // New action invalidates redo history
         }
 
         async function restoreTaskOnBackend(task) {
@@ -727,6 +754,9 @@
                 }
                 const tasks = await response.json();
                 latestTasks = tasks;
+
+                renderCalendar();
+
                 showNotesPreview(tasks.find(t => t.id === previewTaskId));
 
                 const savedFocus = captureTaskFocus(list);
@@ -1170,7 +1200,7 @@
         importInput.addEventListener('change', () => {
             const [file] = importInput.files;
             if (file) importTasks(file);
-            importInput.value = ''; // allows picking the same file again
+            importInput.value = ''; // Allows picking the same file again
         });
 
         // Export / Import shortcuts (Ctrl+Shift+Q / Ctrl+Shift+E)
@@ -1197,23 +1227,49 @@
             const today = new Date();
             const days = document.getElementById('calendar-days');
 
-            document.getElementById('calendar-title').textContent =
-                calendarDate.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
-            days.innerHTML = '';
+            const tasksByDate = new Map();
+            for (const task of latestTasks) {
+                if (!task.due_date) continue;
+                if (!tasksByDate.has(task.due_date)) {
+                    tasksByDate.set(task.due_date, { pending: 0, completed: 0 });
+                }
+                const counts = tasksByDate.get(task.due_date);
+                if (task.completed) counts.completed += 1;
+                else counts.pending += 1;
+            }
 
-            // Empty cells until the first weekday of the month
+            document.getElementById('calendar-title').textContent =
+                calendarDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            days.innerHTML = '';
 
             for (let i = 0; i < firstWeekday; i++) {
                 days.appendChild(document.createElement('span'));
             }
 
-            for (let day = 1; day <= totalDays; day++){
+            for (let day = 1; day <= totalDays; day++) {
                 const cell = document.createElement('button');
+                const isoDate = toISODate(new Date(year, month, day));
+                const counts = tasksByDate.get(isoDate);
+
                 cell.textContent = day;
                 cell.className = 'calendar-day';
-                cell.dataset.date = toISODate(new Date(year, month, day));
-                cell.classList.toggle('today', cell.dataset.date === toISODate(today));
-                cell.classList.toggle('selected', cell.dataset.date === selectedDate);
+                cell.dataset.date = isoDate;
+                cell.classList.toggle('today', isoDate === toISODate(today));
+                cell.classList.toggle('selected', isoDate === selectedDate);
+
+                if (counts) {
+                    if (counts.pending > 0) {
+                        cell.classList.add('has-tasks');
+                    } else if (counts.completed > 0) {
+                        cell.classList.add('has-completed-tasks');
+                    }
+
+                    const parts = [];
+                    if (counts.pending > 0) parts.push(`${counts.pending} pending`);
+                    if (counts.completed > 0) parts.push(`${counts.completed} completed`);
+                    cell.title = parts.join(', ');
+                }
+
                 cell.onclick = () => setDueDate(cell.dataset.date);
                 days.appendChild(cell);
             }
