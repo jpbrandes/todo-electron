@@ -756,6 +756,7 @@
                 latestTasks = tasks;
 
                 renderCalendar();
+                window.electronAPI?.checkNotifications?.();
 
                 showNotesPreview(tasks.find(t => t.id === previewTaskId));
 

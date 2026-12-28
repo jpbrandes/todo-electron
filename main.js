@@ -1,4 +1,5 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, Notification } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { spawn, execSync } = require('child_process');
 
@@ -40,6 +41,98 @@ function stopBackend() {
   } finally {
     uvicornProcess = null;
   }
+}
+
+const NOTIFICATION_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+const NOTIFIED_STATE_FILE = 'notified-tasks.json';
+let notificationTimer = null;
+
+function getNotifiedStatePath() {
+  return path.join(app.getPath('userData'), NOTIFIED_STATE_FILE);
+}
+
+function loadNotifiedState() {
+  try {
+    return JSON.parse(fs.readFileSync(getNotifiedStatePath(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveNotifiedState(state) {
+  fs.writeFileSync(getNotifiedStatePath(), JSON.stringify(state, null, 2), 'utf8');
+}
+
+function formatLocalDate(dateObj) {
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function showTaskNotification(title, body) {
+  if (!Notification.isSupported()) return;
+  new Notification({ title, body }).show();
+}
+
+async function checkDueTaskNotifications() {
+  if (typeof fetch !== 'function') return;
+
+  try {
+    const response = await fetch('http://127.0.0.1:8000/tasks');
+    if (!response.ok) return;
+
+    const tasks = await response.json();
+    const today = new Date();
+    const todayIso = formatLocalDate(today);
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    const tomorrowIso = formatLocalDate(tomorrow);
+
+    const notifiedState = loadNotifiedState();
+    let changed = false;
+
+    for (const task of tasks) {
+      if (task.completed || !task.due_date) continue;
+
+      let stage = null;
+      let title = '';
+      if (task.due_date === tomorrowIso) {
+        stage = 'tomorrow';
+        title = 'Task due tomorrow';
+      } else if (task.due_date === todayIso) {
+        stage = 'today';
+        title = 'Task due today';
+      }
+
+      if (!stage) continue;
+
+      const key = `${task.id}:${task.due_date}:${stage}`;
+      if (notifiedState[key]) continue;
+
+      const priorityLabel = String(task.priority || 'medium').toUpperCase();
+      showTaskNotification(title, `${task.title} [${priorityLabel}]`);
+      notifiedState[key] = Date.now();
+      changed = true;
+    }
+
+    if (changed) {
+      saveNotifiedState(notifiedState);
+    }
+  } catch {
+    // Backend may still be starting up
+  }
+}
+
+function startNotificationScheduler() {
+  if (notificationTimer) return;
+  setTimeout(checkDueTaskNotifications, 3000);
+  notificationTimer = setInterval(checkDueTaskNotifications, NOTIFICATION_CHECK_INTERVAL_MS);
+}
+
+function stopNotificationScheduler() {
+  if (!notificationTimer) return;
+  clearInterval(notificationTimer);
+  notificationTimer = null;
 }
 
 let shortcutsWindow = null;
@@ -91,6 +184,7 @@ const createWindow = () => {
 app.whenReady().then(() => {
   startBackend();
   createWindow();
+  startNotificationScheduler();
 });
 
 app.on('window-all-closed', () => {
@@ -101,5 +195,6 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  stopNotificationScheduler();
   stopBackend();
 });
