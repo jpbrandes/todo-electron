@@ -233,6 +233,99 @@
             background-color: var(--primary-hover);
         }
 
+        .checklist-section {
+            margin-top: 14px;
+            border-top: 1px solid var(--border-color);
+            padding-top: 12px;
+        }
+
+        .checklist-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .checklist-add-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .checklist-add-row input {
+            flex: 1;
+            padding: 9px 10px;
+            font: inherit;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--card-bg);
+            color: var(--text-color);
+        }
+
+        .checklist-items {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .checklist-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--bg-color);
+        }
+
+        .checklist-item input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .checklist-item span {
+            flex: 1;
+            word-break: break-word;
+        }
+
+        .checklist-item.done span {
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+
+        .checklist-remove {
+            padding: 4px 8px;
+            font-size: 12px;
+            background-color: var(--danger-color);
+            color: white;
+        }
+
+        .preview-checklist {
+            margin: 10px 0 0;
+            padding: 8px 0 0;
+            border-top: 1px dashed var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 13px;
+        }
+
+        .preview-checklist-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .preview-checklist-item.done {
+            text-decoration: line-through;
+            opacity: 0.65;
+        }
+
         #notes-dialog {
             width: min(90vw, 500px);
             padding: 20px;
@@ -524,6 +617,7 @@
         <section class="notes-preview">
             <strong id="preview-title"></strong>
             <p id="preview-notes"></p>
+            <div id="preview-checklist" class="preview-checklist" hidden></div>
         </section>
         
     <div class="data-actions">
@@ -549,6 +643,17 @@
     <dialog id="notes-dialog">
         <h2 id="notes-title"></h2>
         <textarea id="notes-text" placeholder="Write your notes..."></textarea>
+        <div class="checklist-section">
+            <div class="checklist-header">
+                <span>Checklist</span>
+                <span id="checklist-progress">0/0</span>
+            </div>
+            <div class="checklist-add-row">
+                <input type="text" id="checklist-input" placeholder="Add checklist item...">
+                <button type="button" class="btn-add" onclick="addChecklistItem()">Add</button>
+            </div>
+            <div class="checklist-items" id="checklist-items"></div>
+        </div>
         <div class="dialog-actions">
             <button class="btn-edit" onclick="notesDialog.close()">Cancel</button>
             <button class="btn-add" onclick="saveNotes()">Save</button>
@@ -722,6 +827,27 @@
             document.getElementById('preview-notes').textContent = task
                 ? task.notes || 'No notes yet.'
                 : 'Hover a task to see its notes.';
+
+            const checklistEl = document.getElementById('preview-checklist');
+            checklistEl.innerHTML = '';
+            if (!task) {
+                checklistEl.hidden = true;
+                return;
+            }
+
+            const items = getTaskChecklist(task.id);
+            if (items.length === 0) {
+                checklistEl.hidden = true;
+                return;
+            }
+
+            checklistEl.hidden = false;
+            items.forEach(item => {
+                const row = document.createElement('div');
+                row.className = `preview-checklist-item${item.done ? ' done' : ''}`;
+                row.textContent = `${item.done ? '☑' : '☐'} ${item.text}`;
+                checklistEl.appendChild(row);
+            });
         }
 
         const searchInput = document.getElementById('searchTask');
@@ -1054,6 +1180,9 @@
             notesTask = task;
             document.getElementById('notes-title').textContent = task.title;
             notesText.value = task.notes;
+            draftChecklist = getTaskChecklist(task.id);
+            document.getElementById('checklist-input').value = '';
+            renderChecklistEditor();
             notesDialog.showModal();
         }
 
@@ -1069,6 +1198,8 @@
         async function saveNotes() {
             const {id, notes: before} = notesTask;
             const after = notesText.value;
+            const beforeChecklist = getTaskChecklist(id);
+            const checklistChanged = JSON.stringify(beforeChecklist) !== JSON.stringify(draftChecklist);
 
             if (after !== before){
                 try {
@@ -1079,6 +1210,10 @@
                     alert('Could not save the notes.');
                     return;
                 }
+            }
+
+            if (checklistChanged) {
+                setTaskChecklist(id, draftChecklist);
             }
 
             notesDialog.close();
@@ -1414,7 +1549,98 @@
 
             e.preventDefault();
             toggleTheme();
-        })
+        });
+
+        const CHECKLIST_STORAGE_KEY = 'task_note_checklists_v1';
+        let draftChecklist = [];
+
+        function loadChecklistMap() {
+            try {
+                return JSON.parse(localStorage.getItem(CHECKLIST_STORAGE_KEY) || '{}');
+            } catch {
+                return {};
+            }
+        }
+
+        function saveChecklistMap(map) {
+            localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(map));
+        }
+
+        function getTaskChecklist(taskId) {
+            const map = loadChecklistMap();
+            const items = map[String(taskId)];
+            return Array.isArray(items) ? items.map(item => ({ ...item })) : [];
+        }
+
+        function setTaskChecklist(taskId, items) {
+            const map = loadChecklistMap();
+            if (items.length > 0) {
+                map[String(taskId)] = items;
+            } else {
+                delete map[String(taskId)];
+            }
+            saveChecklistMap(map);
+        }
+
+        function renderChecklistEditor() {
+            const container = document.getElementById('checklist-items');
+            const progress = document.getElementById('checklist-progress');
+            container.innerHTML = '';
+
+            const doneCount = draftChecklist.filter(item => item.done).length;
+            progress.textContent = `${doneCount}/${draftChecklist.length}`;
+
+            draftChecklist.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = `checklist-item${item.done ? ' done' : ''}`;
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = Boolean(item.done);
+                checkbox.onchange = () => {
+                    draftChecklist[index].done = checkbox.checked;
+                    renderChecklistEditor();
+                };
+
+                const label = document.createElement('span');
+                label.textContent = item.text;
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'checklist-remove';
+                removeBtn.textContent = 'Remove';
+                removeBtn.onclick = () => {
+                    draftChecklist.splice(index, 1);
+                    renderChecklistEditor();
+                };
+
+                row.appendChild(checkbox);
+                row.appendChild(label);
+                row.appendChild(removeBtn);
+                container.appendChild(row);
+            });
+        }
+
+        function addChecklistItem() {
+            const input = document.getElementById('checklist-input');
+            const text = input.value.trim();
+            if (!text) return;
+            draftChecklist.push({
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                text,
+                done: false
+            });
+            input.value = '';
+            renderChecklistEditor();
+            input.focus();
+        }
+
+        document.getElementById('checklist-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.repeat) {
+                e.preventDefault();
+                addChecklistItem();
+            }
+        });
 
         window.addEventListener('DOMContentLoaded', () => {
             const savedTheme = localStorage.getItem('theme');
